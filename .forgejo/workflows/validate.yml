@@ -60,6 +60,12 @@ jobs:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           GH_VALIDATE_TOKEN: op://Sensorpush-Local/GITHUB_VALIDATE_TOKEN/password
 
+      # The API sees the mirror's push at once, but the HACS action downloads
+      # hacs.json from raw.githubusercontent.com/.../main, which caches it for
+      # up to 5 minutes (max-age=300). So after GitHub's main reaches this
+      # commit, wait until that URL also serves this commit's hacs.json, which
+      # the SHA-addressed URL always does. Without this, the run right after a
+      # hacs.json change validated the old file.
       - name: Wait for push mirror to sync main to GitHub
         if: github.event_name == 'push'
         env:
@@ -71,12 +77,27 @@ jobs:
               "https://api.github.com/repos/kyleberry/sensorpush_local/commits/main")
             if [ "$github_sha" = "$SHA" ]; then
               echo "GitHub main is at $SHA"
-              exit 0
+              break
+            fi
+            if [ "$i" = 24 ]; then
+              echo "::error::GitHub main never reached $SHA after 2 minutes. Check the push mirror in repo settings, or a newer push may have overtaken this one."
+              exit 1
             fi
             echo "GitHub main is at $github_sha, not $SHA yet (attempt $i/24), waiting 5s..."
             sleep 5
           done
-          echo "::error::GitHub main never reached $SHA after 2 minutes. Check the push mirror in repo settings, or a newer push may have overtaken this one."
+
+          raw=https://raw.githubusercontent.com/kyleberry/sensorpush_local
+          want=$(curl -sf "$raw/$SHA/hacs.json")
+          for i in $(seq 1 40); do
+            if [ "$(curl -sf "$raw/main/hacs.json")" = "$want" ]; then
+              echo "raw.githubusercontent.com serves this commit's hacs.json"
+              exit 0
+            fi
+            echo "raw main/hacs.json is still cached from an older commit (attempt $i/40), waiting 10s..."
+            sleep 10
+          done
+          echo "::error::raw.githubusercontent.com still served an old hacs.json for main after 400s"
           exit 1
 
       - name: Run HACS validation
