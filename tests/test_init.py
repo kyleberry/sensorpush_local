@@ -4,7 +4,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.core import Context
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
@@ -135,6 +136,30 @@ async def test_run_audit_without_loaded_entry(hass):
     with pytest.raises(ServiceValidationError) as err:
         await hass.services.async_call(DOMAIN, "run_audit", blocking=True)
     assert err.value.translation_key == "not_loaded"
+
+
+@pytest.mark.asyncio
+async def test_run_audit_admin_only(hass, hass_admin_user, hass_read_only_user):
+    """Only admins can call the action; calls with no user (automations) still run."""
+    await async_setup(hass, {})
+
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            "run_audit",
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+
+    # An admin gets past the permission check to the handler, which reports
+    # that no entry is loaded.
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN,
+            "run_audit",
+            blocking=True,
+            context=Context(user_id=hass_admin_user.id),
+        )
 
 
 @pytest.mark.asyncio

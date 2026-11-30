@@ -10,6 +10,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_DAILY_AUDIT_HOUR, DEFAULT_DAILY_AUDIT_HOUR, DOMAIN
@@ -61,7 +62,10 @@ async def async_setup(
                 translation_domain=DOMAIN, translation_key="audit_cancelled"
             ) from err
 
-    hass.services.async_register(DOMAIN, SERVICE_RUN_AUDIT, handle_manual_audit)
+    # Admin-only: an audit opens a Bluetooth connection to every sensor, which
+    # takes 10-45 s each and uses battery. Automations and scripts run with no
+    # user, so they can still call it.
+    async_register_admin_service(hass, DOMAIN, SERVICE_RUN_AUDIT, handle_manual_audit)
     return True
 
 

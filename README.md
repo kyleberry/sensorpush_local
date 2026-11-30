@@ -74,7 +74,7 @@ Saving the options reloads the integration.
 
 ## 🛠️ Actions
 
-`sensorpush_local.run_audit` audits every sensor now instead of waiting for the daily run. It's handy after a battery swap, or to check a new proxy.
+`sensorpush_local.run_audit` audits every sensor now instead of waiting for the daily run. It's handy after a battery swap, or to check a new proxy. Only administrators can call it from the UI; automations and scripts can always call it.
 
 If an audit is already running (scheduled, startup or manual), the call is skipped and the current values are kept.
 
