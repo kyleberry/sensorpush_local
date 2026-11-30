@@ -17,6 +17,9 @@ from .devices import async_get_source_devices, mac_from_identifiers
 
 _LOGGER = logging.getLogger(__name__)
 
+# The coordinator does all the I/O, one GATT connection at a time.
+PARALLEL_UPDATES = 0
+
 
 def _unique_id(mac: str) -> str:
     return f"sp_{mac.replace(':', '').lower()}_volt_native"

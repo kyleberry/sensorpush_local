@@ -60,9 +60,7 @@ rules:
   log-when-unavailable:
     status: todo
     comment: Every failed audit logs a warning. There's no single log line when a sensor goes unreachable or comes back.
-  parallel-updates:
-    status: todo
-    comment: sensor.py doesn't set PARALLEL_UPDATES (0 fits, since the coordinator does all I/O).
+  parallel-updates: done
   reauthentication-flow:
     status: exempt
     comment: No authentication.
