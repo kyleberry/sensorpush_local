@@ -1,0 +1,89 @@
+name: Validate
+
+# Home Assistant's two checks for Marketplace integrations (SENS-21), from
+# https://contributors.home-assistant.io/marketplace/reference/validation/:
+# hassfest and the HACS action. The catalog requires both to pass.
+#
+# The reference runs them as GitHub Actions, but Actions are off on the
+# GitHub mirror, so they run here. Both are Docker images run on the host's
+# Docker daemon, like ci-image.yml. hassfest gets the integration piped in as
+# a tar, because the host daemon can't see the job container's workspace.
+#
+# The images are unpinned on purpose, matching the reference's
+# hassfest@master and hacs/action@main: both track Home Assistant's current
+# rules, and the nightly run is there to catch a new rule before a release.
+
+on:
+  pull_request:
+    branches: ["main"]
+  push:
+    branches: ["main"]
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+jobs:
+  hassfest:
+    name: hassfest
+    runs-on: debian-trixie
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The image's entrypoint validates every custom_components/*/manifest.json
+      # under its working directory, /github/workspace.
+      - name: Run hassfest
+        run: |
+          tar -cf - custom_components | docker run --rm -i --pull always \
+            --entrypoint /bin/sh ghcr.io/home-assistant/hassfest -c \
+            'mkdir -p /github/workspace && cd /github/workspace && tar -xf - && exec /usr/src/homeassistant/script/hassfest/docker/entrypoint.sh'
+
+  hacs:
+    name: HACS
+    # The HACS action checks the GitHub repository through GitHub's API: its
+    # default branch (hacs.json, manifest, brand images) and its settings
+    # (description, topics, issues). It never sees this checkout, so a PR
+    # can't be checked before it merges. After a merge it waits for the push
+    # mirror, and the nightly run catches settings changed on GitHub.
+    if: github.event_name != 'pull_request'
+    runs-on: debian-trixie
+    timeout-minutes: 15
+    steps:
+      # A read-only token: the image is unpinned third-party code, so it
+      # doesn't get GH_RELEASE_TOKEN, which can write to the repo.
+      - name: Load secrets from 1Password
+        uses: 1password/load-secrets-action@70062d7a876d3eb6334754fa26efd2fbd90c32f2 # v5.0.1
+        with:
+          export-env: true
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          GH_VALIDATE_TOKEN: op://Sensorpush-Local/GITHUB_VALIDATE_TOKEN/password
+
+      - name: Wait for push mirror to sync main to GitHub
+        if: github.event_name == 'push'
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          for i in $(seq 1 24); do
+            github_sha=$(curl -s -H "Authorization: Bearer $GH_VALIDATE_TOKEN" \
+              -H "Accept: application/vnd.github.sha" \
+              "https://api.github.com/repos/kyleberry/sensorpush_local/commits/main")
+            if [ "$github_sha" = "$SHA" ]; then
+              echo "GitHub main is at $SHA"
+              exit 0
+            fi
+            echo "GitHub main is at $github_sha, not $SHA yet (attempt $i/24), waiting 5s..."
+            sleep 5
+          done
+          echo "::error::GitHub main never reached $SHA after 2 minutes. Check the push mirror in repo settings, or a newer push may have overtaken this one."
+          exit 1
+
+      - name: Run HACS validation
+        run: |
+          INPUT_GITHUB_TOKEN="$GH_VALIDATE_TOKEN" docker run --rm --pull always \
+            -e INPUT_GITHUB_TOKEN \
+            -e INPUT_CATEGORY=integration \
+            -e INPUT_REPOSITORY=kyleberry/sensorpush_local \
+            -e INPUT_COMMENT=false \
+            ghcr.io/hacs/action:main

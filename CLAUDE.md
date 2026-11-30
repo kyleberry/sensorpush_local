@@ -121,6 +121,7 @@ Only `homeassistant`, `pytest-homeassistant` and the `python` Docker image versi
 - `mock_coordinator` — coordinator instance with mocked Bluetooth and a no-op `async_refresh`
 - `auto_enable_bluetooth` — enables BLE for all tests (auto-used)
 - `sp_entry` — a core `sensorpush` config entry; register test SensorPush devices under it, not under the `sensorpush_local` entry
+- `no_adapter_history` — empties the mocked BlueZ adapter history before `enable_bluetooth` runs. The manifest lists `bluetooth` in `dependencies`, so the bluetooth component must set up, and reading the real history needs `dbus_fast`, which only installs on Linux. Without it every setup test fails on macOS while CI passes.
 
 ## Linting and formatting
 
@@ -150,6 +151,7 @@ Releases are automated via the `.forgejo/workflows/release.yml` workflow, split 
 | `RELEASE_BOT_OPENROUTER_KEY` | none: Forgejo secret `RELEASE_BOT_OPENROUTER_KEY`, from homelab Terraform | `scripts/release_notes.py` |
 | `GH_RELEASE_TOKEN` | `GITHUB_RELEASE_TOKEN` / `password` | GitHub tag poll and release |
 | `CODEBERG_RELEASE_TOKEN` | `CODEBERG_RELEASE_TOKEN` / `password` | Codeberg tag poll and release |
+| `GH_VALIDATE_TOKEN` | `GITHUB_VALIDATE_TOKEN` / `password` | `validate.yml`'s HACS job: a read-only GitHub token (fine-grained, public repositories read-only), kept apart from `GH_RELEASE_TOKEN` because the HACS image is unpinned third-party code |
 
 `prepare-release` also resolves `finalize-release`'s secrets, without exporting them, so a missing or renamed item fails the run before the release branch exists. Otherwise it would fail after `finalize-release` had already pushed the tag. Renovate's secrets (`RENOVATE_TOKEN`, `RENOVATE_GIT_PRIVATE_KEY`, `GITHUBCOM_TOKEN` in `renovate.yml`) aren't repo secrets and aren't in this vault.
 
@@ -162,6 +164,16 @@ The release commit and the `vX.Y.Z` tag are GPG-signed as `Release Bot <release-
 **Release notes** (SENS-9): `scripts/release_notes.py` sends the commits since the previous tag (subjects and bodies, co-author lines removed), plus version facts it works out itself (the HA version tested against, the minimum HA version from `hacs.json`, pin changes in `pyproject.toml`), to OpenRouter (`openai/gpt-6.1-sol`, the model homelab's AI review uses). The model returns JSON: a short summary and bullets for four sections (New & improved, Fixes, Home Assistant compatibility, Maintenance). The script renders the Markdown itself, drops empty sections, and always appends the full commit list (in a `<details>` block) and a compare link, which points at Forgejo, GitHub or Codeberg depending on the release. Any model failure, including a missing key or an unusable reply, logs a warning and falls back to the plain commit list, so the notes never block a release. The key is `RELEASE_BOT_OPENROUTER_KEY`, Release Bot's own OpenRouter key with a $10/month limit. Calls identify themselves to OpenRouter as `sensorpush_local Release Bot` (hidden from public rankings). To check the output for an existing tag without releasing, run the **Release notes preview** workflow (`release-notes.yml`). `python3 scripts/release_notes.py vX.Y.Z --out-dir /tmp/rn --print-prompt` prints the model input locally, and `tests/test_release_notes.py` covers rendering and the fallback.
 
 Do not bump these files or create tags manually — the workflow is the only supported release path. If auto-merge doesn't fire (e.g. the required status check config changes), merge the `release/vX.Y.Z` PR manually — `finalize-release` still triggers on any merge of a matching branch, however it happened. Auto-merge is scheduled as `fast-forward-only`, the repo's default style, so Release Bot's signed commit lands on main unchanged. The old `merge` style isn't allowed here, so Forgejo accepted the schedule but couldn't complete it; v1.0.5 was squashed by hand. If main moved during CI, use "Update branch by rebase" rather than a squash.
+
+## Marketplace validation
+
+`.forgejo/workflows/validate.yml` runs Home Assistant's two checks for Marketplace integrations (SENS-21, [reference](https://contributors.home-assistant.io/marketplace/reference/validation/)), both as Docker images on the host daemon, unpinned like the reference's `@master`/`@main`, plus a nightly run to catch new upstream rules:
+- **hassfest** (`ghcr.io/home-assistant/hassfest`) on PRs, pushes to main, nightly and on demand. The integration is piped in as a tar. To run it locally: `COPYFILE_DISABLE=1 tar -cf - custom_components | docker run --rm -i --platform linux/amd64 --entrypoint /bin/sh ghcr.io/home-assistant/hassfest -c 'mkdir -p /github/workspace && cd /github/workspace && tar -xf - && exec /usr/src/homeassistant/script/hassfest/docker/entrypoint.sh'` (`COPYFILE_DISABLE` keeps macOS `._*` files out, which crash it).
+- **HACS action** (`ghcr.io/hacs/action:main`) on pushes to main (after waiting for the push mirror), nightly and on demand, never on PRs: it reads the GitHub repo through the API (default branch, description, topics, issues), not the checkout. GitHub Actions are off on the mirror, which is why neither runs there.
+
+`hacs.json` takes only the keys in the [reference](https://contributors.home-assistant.io/marketplace/reference/hacs-json/) (`name`, `homeassistant`, ...); the HACS action fails on any other. The manifest lists `bluetooth` in `dependencies` (hassfest requires it for the `homeassistant.components.bluetooth` import), sets `single_config_entry`, and has no `requirements`: `bleak-retry-connector` comes with HA's bluetooth integration. `brand/` holds only the icon; a square logo is just the icon, and HA falls back to it.
+
+`custom_components/sensorpush_local/quality_scale.yaml` records the [Integration Quality Scale](https://contributors.home-assistant.io/core/quality-scale/) self-assessment in core's format. Hassfest ignores it for custom integrations, so nothing checks it: update it when a change fixes or breaks a rule.
 
 ## CI image
 
