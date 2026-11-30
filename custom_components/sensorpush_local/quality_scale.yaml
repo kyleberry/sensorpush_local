@@ -108,5 +108,8 @@ rules:
     status: exempt
     comment: No HTTP; the integration only talks Bluetooth.
   strict-typing:
-    status: todo
-    comment: Several functions are untyped and mypy doesn't run in CI.
+    status: done
+    comment: >-
+      mypy --strict runs in CI over the integration ([tool.mypy] in
+      pyproject.toml). Its libraries (bleak, bleak-retry-connector,
+      habluetooth) ship py.typed.

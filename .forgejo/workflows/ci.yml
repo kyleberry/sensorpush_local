@@ -61,6 +61,12 @@ jobs:
         run: |
           pylint custom_components/ tests/ scripts/ --fail-under=9.5
 
+      # Quality Scale strict-typing (SENS-27). Paths and strictness are in
+      # pyproject.toml's [tool.mypy].
+      - name: Type check (mypy)
+        run: |
+          mypy
+
   secret-scan:
     name: Secret scan
     runs-on: debian-trixie

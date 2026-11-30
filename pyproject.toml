@@ -38,6 +38,7 @@ test = [
     "flake8==7.5.0",
     "flake8-pyproject==1.2.4",
     "isort==9.0.2",
+    "mypy==2.4.1",
     "pylint==4.1.4",
 ]
 
@@ -73,3 +74,10 @@ target-version = ["py313"]
 
 [tool.isort]
 profile = "black"
+
+# Quality Scale strict-typing (SENS-27): the integration is checked with
+# mypy --strict. Tests aren't, as in Home Assistant core.
+[tool.mypy]
+python_version = "3.14"
+strict = true
+files = ["custom_components/sensorpush_local"]

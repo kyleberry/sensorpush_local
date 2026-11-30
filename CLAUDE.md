@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 # Full pre-push check (tests + all linters)
-uv run pytest tests/ && uv run black --check --target-version py313 custom_components/ tests/ scripts/ && uv run isort --check-only custom_components/ tests/ scripts/ && uv run flake8 custom_components/ tests/ scripts/ && uv run pylint custom_components/ tests/ scripts/
+uv run pytest tests/ && uv run black --check --target-version py313 custom_components/ tests/ scripts/ && uv run isort --check-only custom_components/ tests/ scripts/ && uv run flake8 custom_components/ tests/ scripts/ && uv run pylint custom_components/ tests/ scripts/ && uv run mypy
 
 # Install with test dependencies
 uv sync --extra test
@@ -132,9 +132,12 @@ uv run black custom_components/ tests/ scripts/       # format
 uv run isort custom_components/ tests/ scripts/       # sort imports
 uv run flake8 custom_components/ tests/ scripts/      # style + unused imports
 uv run pylint custom_components/ tests/ scripts/      # static analysis (threshold: 9.5/10)
+uv run mypy                                           # strict type check of the integration
 ```
 
-Config: `[tool.black]` and `[tool.isort]` in `pyproject.toml`; `[flake8]` and `[pylint.messages_control]` in `setup.cfg`. All four run in CI after tests.
+Config: `[tool.black]`, `[tool.isort]` and `[tool.mypy]` in `pyproject.toml`; `[flake8]` and `[pylint.messages_control]` in `setup.cfg`. All five run in CI after tests.
+
+**Typing (SENS-27, Quality Scale strict-typing):** `mypy --strict` covers `custom_components/sensorpush_local` (not tests). The coordinator is `DataUpdateCoordinator[CoordinatorData]` (`CoordinatorData = dict[str, AuditData]`, keyed by MAC); entities are `CoordinatorEntity[SensorPushCoordinator]`. Forms use `probatio`, which Home Assistant requires in place of voluptuous since before this integration's 2026.10 minimum; `async_show_form` is typed for a `probatio.Schema`. The device-registry listener narrows on `event.data["action"]`, since HA types that event as a tagged union.
 
 ## Version bumping
 

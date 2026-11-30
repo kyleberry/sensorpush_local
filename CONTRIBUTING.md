@@ -44,22 +44,23 @@ A couple of ERROR lines from `habluetooth.scanner` and `homeassistant.config_ent
 
 ## Linting and formatting
 
-CI enforces four tools. To format and lint in place:
+CI enforces five tools. To format and lint in place:
 
 ```bash
 uv run black custom_components/ tests/ scripts/    # format
 uv run isort custom_components/ tests/ scripts/    # sort imports
 uv run flake8 custom_components/ tests/ scripts/   # style + unused imports
 uv run pylint custom_components/ tests/ scripts/   # static analysis (threshold 9.5/10)
+uv run mypy                                        # strict type check of the integration
 ```
 
 The full check CI runs, as one command to use before pushing:
 
 ```bash
-uv run pytest tests/ && uv run black --check --target-version py313 custom_components/ tests/ scripts/ && uv run isort --check-only custom_components/ tests/ scripts/ && uv run flake8 custom_components/ tests/ scripts/ && uv run pylint custom_components/ tests/ scripts/
+uv run pytest tests/ && uv run black --check --target-version py313 custom_components/ tests/ scripts/ && uv run isort --check-only custom_components/ tests/ scripts/ && uv run flake8 custom_components/ tests/ scripts/ && uv run pylint custom_components/ tests/ scripts/ && uv run mypy
 ```
 
-Configuration lives in `pyproject.toml` (`[tool.black]`, `[tool.isort]`) and `setup.cfg` (`[flake8]`, `[pylint.messages_control]`).
+Configuration lives in `pyproject.toml` (`[tool.black]`, `[tool.isort]`, `[tool.mypy]`) and `setup.cfg` (`[flake8]`, `[pylint.messages_control]`).
 
 ### pre-commit hooks
 
@@ -77,7 +78,7 @@ Renovate keeps dependencies current (see below), so hand edits are rare.
 
 CI runs on Forgejo Actions. `.forgejo/workflows/ci.yml` runs on pull requests to `main`, not on branch pushes, so open a PR to get CI. It has three jobs, and branch protection requires all of them (`CI / * (pull_request)`):
 
-* **test:** the test suite, then black, isort, flake8 and pylint.
+* **test:** the test suite, then black, isort, flake8, pylint and mypy.
 * **Secret scan:** the shared ci-tools Gitleaks action scans the full Git history, including secrets deleted before HEAD, so the checkout uses `fetch-depth: 0`. Findings fail the check with redacted output. Exceptions belong in `.gitleaks.toml` or `.gitleaksignore`, kept narrow and documented. The action uses this repo's Gitleaks pre-commit pin when there is one, otherwise its own.
 * **Workflow lint:** the shared ci-tools `workflow-lint` action checks every Forgejo workflow, including inline shell blocks with ShellCheck. Version pins live in `.pre-commit-config.yaml`, and Forgejo-specific exceptions in `.forgejo/actionlint.yaml`. Standalone shell scripts are checked only if they're listed in the job's `shell-files` input, so add new scripts there. The local ShellCheck hook finds them on its own.
 
