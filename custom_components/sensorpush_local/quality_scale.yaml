@@ -74,19 +74,11 @@ rules:
     status: exempt
     comment: No discovery of its own; the core sensorpush integration tracks the devices.
   docs-data-update: done
-  docs-examples:
-    status: todo
-    comment: The README has no automation example (e.g. a low-battery alert).
-  docs-known-limitations:
-    status: todo
-    comment: Not collected in one place (needs connectable proxies, one reading a day, keeps the last reading).
-  docs-supported-devices:
-    status: todo
-    comment: HT1 and HT.w/HTP.xw are mentioned under Features, not in a supported devices list.
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
   docs-supported-functions: done
-  docs-troubleshooting:
-    status: todo
-    comment: The README has no troubleshooting section.
+  docs-troubleshooting: done
   docs-use-cases: done
   dynamic-devices: done
   entity-category:

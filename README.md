@@ -83,6 +83,84 @@ If an audit is already running (scheduled, startup or manual), the call is skipp
 1. Go to **Settings > Devices & services > SensorPush Local**, open the **⋮** menu and select **Delete**. This removes the Battery Voltage entities. The SensorPush devices and their temperature and humidity entities belong to the core SensorPush integration and stay.
 2. To remove the files as well, uninstall SensorPush Local from the Marketplace (or HACS), or delete `/config/custom_components/sensorpush_local` for a manual install. Then restart Home Assistant.
 
+## 📟 Supported devices
+
+* **HT1** (the original SensorPush sensor), detected from its 4-byte model reply. Its reading is converted as `(raw + 2140) / 1000` V, which matches a multimeter to within about 0.08 V (the sensor measures under load, so it reads a little low).
+* **HT.w and HTP.xw**, which report millivolts directly.
+
+Tested with 11 HT1s and 2 HT.w/HTP.xw sensors. Every SensorPush device the core SensorPush integration owns gets audited. A model with some other battery format would be read as an HT.w and could show a wrong voltage; please open an issue if you see one. SensorPush gateways (G1) aren't Bluetooth sensors, so they aren't involved.
+
+## 🤖 Automation examples
+
+Battery voltage tells you more than a percentage would, but what counts as low depends on the model. HT1s set `battery_flag` at about 2.8 V, so that's a reasonable threshold for them. Replace `sensor.freezer_battery_voltage` and `notify.notify` with your own.
+
+Get a notification when a sensor's battery runs low:
+
+```yaml
+alias: SensorPush battery low
+triggers:
+  - trigger: numeric_state
+    entity_id:
+      - sensor.freezer_battery_voltage
+    below: 2.8
+actions:
+  - action: notify.notify
+    data:
+      message: "{{ trigger.to_state.name }} is at {{ trigger.to_state.state }} V. Time for a new battery."
+```
+
+A `numeric_state` trigger can fire again after a sensor comes back from unavailable while its voltage is still below the threshold. For a reminder like this, that's usually what you want.
+
+Get a notification when an HT1 raises its low-battery flag:
+
+```yaml
+alias: SensorPush HT1 low-battery flag
+triggers:
+  - trigger: state
+    entity_id:
+      - sensor.freezer_battery_voltage
+    attribute: battery_flag
+    to: true
+actions:
+  - action: notify.notify
+    data:
+      message: "{{ trigger.to_state.name }} flagged its battery as low."
+```
+
+Get a notification when a sensor can't be reached. Audits run once a day, so a sensor stays unavailable until the next one; the `for:` skips short gaps such as a restart:
+
+```yaml
+alias: SensorPush sensor unreachable
+triggers:
+  - trigger: state
+    entity_id:
+      - sensor.freezer_battery_voltage
+    to: unavailable
+    for:
+      hours: 1
+actions:
+  - action: notify.notify
+    data:
+      message: "{{ trigger.to_state.name }} couldn't be read during its battery audit."
+```
+
+## ⚠️ Known limitations
+
+* **One reading a day.** Battery voltage changes slowly, and every reading needs a Bluetooth connection, which costs the sensor battery. Run `sensorpush_local.run_audit` for a reading now.
+* **Audits take a while.** Sensors are read one at a time, and each connection can take 10–45 seconds. A sensor that can't be reached can take a few minutes to give up on, because each attempt retries the connection several times. Audits run in the background, so nothing waits on them.
+* **Needs connectable Bluetooth.** A passive-only proxy or adapter can see a sensor's broadcasts but can't connect to it. A proxy also has a limited number of connection slots, which other integrations may be using.
+* **HT1 readings freeze when the battery is low.** Once an HT1 sets `battery_flag`, its reading stops updating until the battery is reseated or replaced.
+* **`temp_at_read` isn't calibrated.** It's the raw value the sensor sends with its battery reading, not a temperature in °C.
+* **Volts, not percent.** There's no reliable voltage-to-percent curve for these batteries, so the integration doesn't guess.
+* **Depends on the core SensorPush integration.** It only audits devices that integration owns.
+
+## 🩺 Troubleshooting
+
+* **A sensor is unavailable.** Its last audit failed. Turn on debug logging for `custom_components.sensorpush_local` (or run the `logger.set_level` action with `custom_components.sensorpush_local: debug`), run `sensorpush_local.run_audit`, and check the log for that sensor. "No backend with an available connection slot" means no connectable proxy is in range, or its slots are busy: move a proxy closer or add one. "Not found by any proxies" means no adapter has heard the sensor recently; check its battery.
+* **An HT1 shows an old voltage that never changes.** Check `battery_flag`. If it's `true`, the sensor has frozen its reading; replace or reseat the battery.
+* **The voltage looks impossible.** Download diagnostics and compare the reading with `raw_value` and `model_type`, then open an issue with both. A wrong model detection or an unknown battery format would show up there.
+* **Audits never seem to run.** Check that the core SensorPush integration is set up and shows your sensors, and that the daily audit hour in the options is what you expect.
+
 ## 📊 Attributes
 
 Each Battery Voltage entity (in volts) carries these attributes for troubleshooting:
