@@ -63,8 +63,8 @@ async def async_setup(
             ) from err
 
     # Admin-only: an audit opens a Bluetooth connection to every sensor, which
-    # takes 10-45 s each and uses battery. Automations and scripts run with no
-    # user, so they can still call it.
+    # takes 10-45 s each and uses battery. Calls with no user, such as from
+    # automations, still pass; user-attributed calls need an admin.
     async_register_admin_service(hass, DOMAIN, SERVICE_RUN_AUDIT, handle_manual_audit)
     return True
 
