@@ -70,6 +70,12 @@ async def test_sensor_state_reporting(hass, mock_coordinator):
     # 7. Verify unique_id
     assert sensor.unique_id == f"sp_{mac_addr.replace(':', '').lower()}_volt_native"
 
+    # 7b. Last audit failed: unavailable, though the last reading is kept
+    mock_coordinator.unavailable.add(mac_addr)
+    assert sensor.available is False
+    mock_coordinator.unavailable.discard(mac_addr)
+    assert sensor.available is True
+
     # 8. Coverage for the 'Unavailable' logic branch (audit ran, device absent)
     mock_coordinator.data = {}
     assert sensor.available is False

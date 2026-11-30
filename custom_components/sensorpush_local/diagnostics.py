@@ -38,6 +38,7 @@ async def async_get_config_entry_diagnostics(
                     "Legacy (HT1)" if data.get("is_legacy") else "Modern (HT.w/HTP.xw)"
                 ),
                 "last_audit": data.get("timestamp"),
+                "unavailable": mac in coordinator.unavailable,
             }
             for mac, data in (coordinator.data or {}).items()
         },

@@ -52,6 +52,7 @@ async def test_diagnostics_with_options_and_data(hass, mock_coordinator):
             "timestamp": "2026-03-23T03:00:00",
         }
     }
+    mock_coordinator.unavailable.add("AA:BB:CC:DD:EE:FF")
 
     result = await async_get_config_entry_diagnostics(hass, entry)
 
@@ -64,3 +65,4 @@ async def test_diagnostics_with_options_and_data(hass, mock_coordinator):
     assert device["proxy_source"] == "Living Room Hub"
     assert device["model_type"] == "Modern (HT.w/HTP.xw)"
     assert device["last_audit"] == "2026-03-23T03:00:00"
+    assert device["unavailable"] is True

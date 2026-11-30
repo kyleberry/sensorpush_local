@@ -395,3 +395,41 @@ async def test_options_update_triggers_reload(hass, mock_coordinator):
         )
         await hass.async_block_till_done()
         mock_reload.assert_awaited_once_with(mock_entry.entry_id)
+
+
+@pytest.mark.asyncio
+async def test_failed_audit_marks_unavailable_and_logs_transitions_once(
+    hass, mock_coordinator, sp_entry, caplog
+):
+    """A failed audit makes the sensor unavailable; each transition logs once."""
+    dev_reg = dr.async_get(hass)
+    dev_reg.async_get_or_create(
+        config_entry_id=sp_entry.entry_id,
+        identifiers={("bluetooth", "AA:BB:CC:DD:EE:FF")},
+        manufacturer=MANUFACTURER,
+        name="Freezer",
+    )
+    mac = "AA:BB:CC:DD:EE:FF"
+    good = {"voltage": 3.0, "timestamp": "2026-11-29T03:00:00"}
+    mock_coordinator.data = {mac: good}
+    unavailable_msg = "Freezer (AA:BB:CC:DD:EE:FF) is unavailable"
+    available_msg = "Freezer (AA:BB:CC:DD:EE:FF) is available again"
+
+    with patch.object(mock_coordinator, "audit_device", return_value={}):
+        result = await mock_coordinator._async_update_data()
+        mock_coordinator.data = result
+        assert mac in mock_coordinator.unavailable
+        # The last good reading stays in data for diagnostics
+        assert result[mac] == good
+        assert caplog.text.count(unavailable_msg) == 1
+
+        # A second failed audit doesn't log again
+        mock_coordinator.data = await mock_coordinator._async_update_data()
+        assert caplog.text.count(unavailable_msg) == 1
+
+    fresh = {"voltage": 2.9, "timestamp": "2026-11-30T03:00:00"}
+    with patch.object(mock_coordinator, "audit_device", return_value=fresh):
+        result = await mock_coordinator._async_update_data()
+    assert mac not in mock_coordinator.unavailable
+    assert result[mac] == fresh
+    assert caplog.text.count(available_msg) == 1

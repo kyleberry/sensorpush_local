@@ -51,6 +51,10 @@ class SensorPushCoordinator(DataUpdateCoordinator):
         self._audit_lock = asyncio.Lock()
         self.data = {}
         self._store = Store(hass, _STORAGE_VERSION, _STORAGE_KEY)
+        # MACs whose last audit failed. Their entities are unavailable until
+        # the next successful audit; coordinator.data keeps the last good
+        # reading for diagnostics. Not persisted: the startup audit decides.
+        self.unavailable: set[str] = set()
 
     def is_audit_locked(self) -> bool:
         """Check if the shared lock is currently held."""
@@ -92,6 +96,15 @@ class SensorPushCoordinator(DataUpdateCoordinator):
                 if result:
                     new_data[mac] = result
                     updated += 1
+                    if mac in self.unavailable:
+                        self.unavailable.discard(mac)
+                        _LOGGER.info("%s (%s) is available again", name, mac)
+                elif mac not in self.unavailable:
+                    # Logged once; the next line is the recovery above.
+                    self.unavailable.add(mac)
+                    _LOGGER.info(
+                        "%s (%s) is unavailable: its battery audit failed", name, mac
+                    )
 
             _LOGGER.info(
                 "SensorPush Local audit complete — %d/%d device(s) updated",
@@ -148,7 +161,7 @@ class SensorPushCoordinator(DataUpdateCoordinator):
                 except asyncio.TimeoutError:
                     should_retry = True
                     if attempt < max_attempts:
-                        _LOGGER.warning(
+                        _LOGGER.debug(
                             "Timeout for %s (%s) — attempt %d/%d, retrying in %ds",
                             name,
                             mac,
@@ -157,7 +170,7 @@ class SensorPushCoordinator(DataUpdateCoordinator):
                             _RETRY_DELAY_SECS,
                         )
                     else:
-                        _LOGGER.warning(
+                        _LOGGER.debug(
                             "Connection timeout for %s (%s) — all %d attempts exhausted.",
                             name,
                             mac,
@@ -166,7 +179,7 @@ class SensorPushCoordinator(DataUpdateCoordinator):
                 except BleakError as err:
                     should_retry = True
                     if attempt < max_attempts:
-                        _LOGGER.warning(
+                        _LOGGER.debug(
                             "BLE error for %s (%s): %s — attempt %d/%d, retrying in %ds",
                             name,
                             mac,
@@ -176,7 +189,7 @@ class SensorPushCoordinator(DataUpdateCoordinator):
                             _RETRY_DELAY_SECS,
                         )
                     else:
-                        _LOGGER.warning(
+                        _LOGGER.debug(
                             "BLE error for %s (%s): %s — all %d attempts exhausted.",
                             name,
                             mac,

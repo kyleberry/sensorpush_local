@@ -139,9 +139,12 @@ class SensorPushVoltageSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def available(self) -> bool:
-        """Return True if the coordinator is healthy and this device has data."""
+        """Return True if this device has a reading and its last audit succeeded."""
         if not super().available:
             return False
         if self.coordinator.data is None:
             return True  # Audit pending after startup; not truly unavailable
-        return self._mac in self.coordinator.data
+        return (
+            self._mac in self.coordinator.data
+            and self._mac not in self.coordinator.unavailable
+        )

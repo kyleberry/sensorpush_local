@@ -89,7 +89,7 @@ HA startup / 3am daily schedule / manual service call
 
 **Two locks:** `coordinator.lock` is held per GATT connection (inside `audit_device`) and is released between sensors and during the retry wait. `coordinator._audit_lock` is held for the whole `_async_update_data` pass, so a manual `run_audit` or scheduled refresh that arrives mid-audit is skipped instead of starting a second, overlapping pass. Don't make `audit_device` check `_audit_lock` — it runs inside it.
 
-**Important:** `_async_update_data` seeds `new_data` from the existing `self.data` dict before the audit loop. This means a device that is temporarily unreachable keeps its last-known value rather than disappearing from `coordinator.data`. Only successful audits overwrite an entry. Do not change this to `new_data = {}`.
+**Important:** `_async_update_data` seeds `new_data` from the existing `self.data` dict before the audit loop, so a device whose audit fails keeps its last good reading in `coordinator.data` (and in diagnostics). Only successful audits overwrite an entry. Do not change this to `new_data = {}`. Availability is tracked separately (SENS-23, Quality Scale `entity-unavailable`): a failed audit adds the MAC to `coordinator.unavailable` and the entity goes unavailable; the next successful audit removes it. Each transition logs once at info (`log-when-unavailable`); per-attempt timeout and BLE errors log at debug. `unavailable` isn't persisted, so after a restart the startup audit decides. `sensor.py` sets `PARALLEL_UPDATES = 0` because the coordinator does all the I/O.
 
 ### Dependencies note
 

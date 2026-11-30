@@ -50,16 +50,12 @@ rules:
   docs-configuration-parameters: done
   docs-installation-parameters: done
   entity-unavailable:
-    status: todo
+    status: done
     comment: >-
-      A sensor that misses an audit keeps its last reading (by design, so a
-      daily value doesn't blank out). It goes unavailable only when it has no
-      reading at all. Decide whether to mark readings stale after a missed
-      audit.
+      A failed audit makes the sensor unavailable until its next successful
+      audit. The last good reading stays in coordinator.data for diagnostics.
   integration-owner: done
-  log-when-unavailable:
-    status: todo
-    comment: Every failed audit logs a warning. There's no single log line when a sensor goes unreachable or comes back.
+  log-when-unavailable: done
   parallel-updates: done
   reauthentication-flow:
     status: exempt
