@@ -85,14 +85,14 @@ If an audit is already running (scheduled, startup or manual), the call is skipp
 
 ## 📟 Supported devices
 
-* **HT1** (the original SensorPush sensor), detected from its 4-byte model reply. Its reading is converted as `(raw + 2140) / 1000` V, which matches a multimeter to within about 0.08 V (the sensor measures under load, so it reads a little low).
+* **HT1** (the original SensorPush sensor), detected from its 4-byte model reply. Its reading is converted as `((raw & 0x7FFF) + 2140) / 1000` V (bit 15 is the low-battery flag, not part of the voltage), which matches a multimeter to within about 0.08 V (the sensor measures under load, so it reads a little low).
 * **HT.w and HTP.xw**, which report millivolts directly.
 
 Tested with 11 HT1s and 2 HT.w/HTP.xw sensors. Every SensorPush device the core SensorPush integration owns gets audited. A model with some other battery format would be read as an HT.w and could show a wrong voltage; please open an issue if you see one. SensorPush gateways (G1) aren't Bluetooth sensors, so they aren't involved.
 
 ## 🤖 Automation examples
 
-Battery voltage tells you more than a percentage would, but what counts as low depends on the model. HT1s set `battery_flag` at about 2.8 V, so that's a reasonable threshold for them. Replace `sensor.freezer_battery_voltage` and `notify.notify` with your own.
+Battery voltage tells you more than a percentage would, but what counts as low depends on the model. For HT1s, use the `battery_flag` example below, or a voltage threshold of 2.85 V: an HT1's reading freezes once it sets the flag, at whatever it read then (seen at 2.77–2.79 V), so a threshold at or below that frozen value might never be crossed. For other models, pick a threshold from your own sensors' history. Replace `sensor.freezer_battery_voltage` and `notify.notify` with your own.
 
 Get a notification when a sensor's battery runs low:
 
@@ -102,7 +102,7 @@ triggers:
   - trigger: numeric_state
     entity_id:
       - sensor.freezer_battery_voltage
-    below: 2.8
+    below: 2.85
 actions:
   - action: notify.notify
     data:
@@ -147,7 +147,7 @@ actions:
 ## ⚠️ Known limitations
 
 * **One reading a day.** Battery voltage changes slowly, and every reading needs a Bluetooth connection, which costs the sensor battery. Run `sensorpush_local.run_audit` for a reading now.
-* **Audits take a while.** Sensors are read one at a time, and each connection can take 10–45 seconds. A sensor that can't be reached can take a few minutes to give up on, because each attempt retries the connection several times. Audits run in the background, so nothing waits on them.
+* **Audits take a while.** Sensors are read one at a time, and each connection can take 10–45 seconds. A sensor that can't be reached can take a few minutes to give up on, because each attempt retries the connection several times. Scheduled and startup audits run in the background, so Home Assistant's startup doesn't wait on them.
 * **Needs connectable Bluetooth.** A passive-only proxy or adapter can see a sensor's broadcasts but can't connect to it. A proxy also has a limited number of connection slots, which other integrations may be using.
 * **HT1 readings freeze when the battery is low.** Once an HT1 sets `battery_flag`, its reading stops updating until the battery is reseated or replaced.
 * **`temp_at_read` isn't calibrated.** It's the raw value the sensor sends with its battery reading, not a temperature in °C.
