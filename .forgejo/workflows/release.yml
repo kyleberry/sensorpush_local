@@ -76,6 +76,19 @@ on:
         description: 'Version to release (e.g. 1.0.3 or 1.0.4b1, no v prefix)'
         required: true
         type: string
+      # finalize finishes a release whose finalize-release run failed partway
+      # (SENS-33). Rerunning that failed job doesn't help: a rerun uses the
+      # workflow file stored with the original run, not main's. Every
+      # finalize step skips what's already done, so this only fills in what's
+      # missing. version must match main's pyproject.toml.
+      mode:
+        description: 'prepare: start a new release. finalize: finish a release that failed after its PR merged.'
+        required: true
+        default: prepare
+        type: choice
+        options:
+          - prepare
+          - finalize
   pull_request:
     types: [closed]
 
@@ -84,7 +97,7 @@ jobs:
     name: Validate version input
     outputs:
       prerelease: ${{ steps.check.outputs.prerelease }}
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode != 'finalize'
     runs-on: debian-trixie
     steps:
       - name: Check version format
@@ -104,7 +117,7 @@ jobs:
 
   test:
     name: Test
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode != 'finalize'
     needs: validate
     runs-on: debian-trixie
     container:
@@ -155,7 +168,7 @@ jobs:
 
   prepare-release:
     name: Prepare release PR
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode != 'finalize'
     needs: test
     runs-on: debian-trixie
     container:
@@ -289,7 +302,11 @@ jobs:
 
   finalize-release:
     name: Finalize release
-    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/')
+    # Normally the release PR's merge; by hand, workflow_dispatch with mode
+    # finalize. Every step skips what an earlier attempt already did.
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/'))
+      || (github.event_name == 'workflow_dispatch' && inputs.mode == 'finalize')
     runs-on: debian-trixie
     container:
       # .devcontainer/Dockerfile, published by ci-image.yml (SENS-10). The
@@ -304,8 +321,14 @@ jobs:
 
       - name: Read version from pyproject.toml
         id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           VERSION=$(grep -m1 '^version = ' pyproject.toml | sed -E 's/version = "(.*)"/\1/')
+          if [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != "$VERSION" ]; then
+            echo "::error::main is at version $VERSION, not $INPUT_VERSION. finalize only finishes the release main is at."
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           if [[ "$VERSION" =~ (a|b|rc)[0-9]+$ ]]; then
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
@@ -339,6 +362,12 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          # The checkout fetched every tag. An earlier attempt may have pushed
+          # this one already, possibly before main moved on; keep it.
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "Tag v$VERSION already exists at $(git rev-list -n 1 "v$VERSION"), leaving it"
+            exit 0
+          fi
           git tag -s "v$VERSION" -m "Release v$VERSION"
           git push origin "v$VERSION"
 
@@ -379,20 +408,8 @@ jobs:
             --rawfile body /tmp/release_notes/forgejo.md \
             '{tag_name: $tag, name: $name, body: $body, prerelease: $prerelease}' > /tmp/forgejo_release_payload.json
 
-          http_status=$(curl -s -o /tmp/forgejo_release_response.json -w "%{http_code}" \
-            -X POST \
-            -H "Authorization: token $FORGEJO_TOKEN" \
-            -H "Content-Type: application/json" \
-            "$FORGEJO_RELEASES_URL" \
-            -d @/tmp/forgejo_release_payload.json)
-
-          if [ "$http_status" != "201" ]; then
-            echo "::error::Forgejo release creation failed with status $http_status"
-            cat /tmp/forgejo_release_response.json
-            exit 1
-          fi
-
-          echo "Forgejo release created: $(jq -r '.html_url' /tmp/forgejo_release_response.json)"
+          AUTH="token $FORGEJO_TOKEN" scripts/ensure_release.sh Forgejo \
+            "$FORGEJO_RELEASES_URL" /tmp/forgejo_release_payload.json
 
       - name: Wait for push mirror to sync tag to GitHub
         env:
@@ -425,20 +442,8 @@ jobs:
             --rawfile body /tmp/release_notes/github.md \
             '{tag_name: $tag, name: $name, body: $body, prerelease: $prerelease} + (if $prerelease then {make_latest: "false"} else {} end)' > /tmp/release_payload.json
 
-          http_status=$(curl -s -o /tmp/release_response.json -w "%{http_code}" \
-            -X POST \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/kyleberry/sensorpush_local/releases" \
-            -d @/tmp/release_payload.json)
-
-          if [ "$http_status" != "201" ]; then
-            echo "::error::GitHub release creation failed with status $http_status"
-            cat /tmp/release_response.json
-            exit 1
-          fi
-
-          echo "Release created: $(jq -r '.html_url' /tmp/release_response.json)"
+          AUTH="Bearer $GH_TOKEN" scripts/ensure_release.sh GitHub \
+            https://api.github.com/repos/kyleberry/sensorpush_local/releases /tmp/release_payload.json
 
       # Codeberg runs Forgejo, so this is the same API as the Forgejo release
       # above. It runs last: Codeberg is the newest mirror, and a problem
@@ -474,17 +479,5 @@ jobs:
             --rawfile body /tmp/release_notes/codeberg.md \
             '{tag_name: $tag, name: $name, body: $body, prerelease: $prerelease}' > /tmp/codeberg_release_payload.json
 
-          http_status=$(curl -s -o /tmp/codeberg_release_response.json -w "%{http_code}" \
-            -X POST \
-            -H "Authorization: token $CODEBERG_TOKEN" \
-            -H "Content-Type: application/json" \
-            "https://codeberg.org/api/v1/repos/kyleberry/sensorpush_local/releases" \
-            -d @/tmp/codeberg_release_payload.json)
-
-          if [ "$http_status" != "201" ]; then
-            echo "::error::Codeberg release creation failed with status $http_status"
-            cat /tmp/codeberg_release_response.json
-            exit 1
-          fi
-
-          echo "Codeberg release created: $(jq -r '.html_url' /tmp/codeberg_release_response.json)"
+          AUTH="token $CODEBERG_TOKEN" scripts/ensure_release.sh Codeberg \
+            https://codeberg.org/api/v1/repos/kyleberry/sensorpush_local/releases /tmp/codeberg_release_payload.json
