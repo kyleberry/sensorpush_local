@@ -1,0 +1,133 @@
+# Integration Quality Scale self-assessment (SENS-21):
+# https://contributors.home-assistant.io/core/quality-scale/
+# Custom integrations aren't graded: hassfest skips this file and the
+# manifest's quality_scale key for them (checked with hassfest 2026.12.0.dev,
+# which accepted an unknown rule). The file only records where the
+# integration stands and what's left for each tier, in core's format.
+rules:
+  # Bronze
+  action-setup:
+    status: todo
+    comment: run_audit is registered in async_setup_entry and removed on unload; move it to async_setup.
+  appropriate-polling:
+    status: done
+    comment: No polling interval. One GATT audit a day at a configurable hour, since battery voltage changes slowly.
+  brands: done
+  common-modules:
+    status: todo
+    comment: SensorPushCoordinator lives in __init__.py; move it to coordinator.py.
+  config-flow: done
+  config-flow-test-coverage: done
+  dependency-transparency: done
+  docs-actions: done
+  docs-conditions:
+    status: exempt
+    comment: The integration provides no conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: The integration provides no triggers.
+  entity-event-setup:
+    status: exempt
+    comment: Entities subscribe to nothing beyond the coordinator. The device registry listener belongs to the platform and is removed through entry.async_on_unload.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data:
+    status: todo
+    comment: The coordinator is stored in hass.data[DOMAIN]; move it to entry.runtime_data.
+  test-before-configure:
+    status: exempt
+    comment: The config flow takes no input and connects to nothing. Sensors come from the core sensorpush integration.
+  test-before-setup:
+    status: exempt
+    comment: >-
+      Setup can't test the sensors: a GATT read takes 10-45 s per sensor, so
+      audits run in the background after setup. A sensor that can't be
+      reached is handled per entity.
+  unique-config-entry: done
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable:
+    status: todo
+    comment: >-
+      A sensor that misses an audit keeps its last reading (by design, so a
+      daily value doesn't blank out). It goes unavailable only when it has no
+      reading at all. Decide whether to mark readings stale after a missed
+      audit.
+  integration-owner: done
+  log-when-unavailable:
+    status: todo
+    comment: Every failed audit logs a warning. There's no single log line when a sensor goes unreachable or comes back.
+  parallel-updates:
+    status: todo
+    comment: sensor.py doesn't set PARALLEL_UPDATES (0 fits, since the coordinator does all I/O).
+  reauthentication-flow:
+    status: exempt
+    comment: No authentication.
+  test-coverage: done
+
+  # Gold
+  devices:
+    status: exempt
+    comment: The core sensorpush integration owns the devices. This integration attaches its entity to them and must not create its own.
+  diagnostics: done
+  discovery:
+    status: exempt
+    comment: Sensors are picked up from the core sensorpush integration, which does the Bluetooth discovery.
+  discovery-update-info:
+    status: exempt
+    comment: No discovery of its own; the core sensorpush integration tracks the devices.
+  docs-data-update: done
+  docs-examples:
+    status: todo
+    comment: The README has no automation example (e.g. a low-battery alert).
+  docs-known-limitations:
+    status: todo
+    comment: Not collected in one place (needs connectable proxies, one reading a day, keeps the last reading).
+  docs-supported-devices:
+    status: todo
+    comment: HT1 and HT.w/HTP.xw are mentioned under Features, not in a supported devices list.
+  docs-supported-functions: done
+  docs-troubleshooting:
+    status: todo
+    comment: The README has no troubleshooting section.
+  docs-use-cases: done
+  dynamic-devices: done
+  entity-category:
+    status: todo
+    comment: Battery Voltage probably belongs in EntityCategory.DIAGNOSTIC.
+  entity-device-class: done
+  entity-disabled-by-default:
+    status: exempt
+    comment: The integration has one entity per sensor, and it's the reason to install it.
+  entity-translations:
+    status: todo
+    comment: The entity name comes from _attr_name, not a translation_key.
+  exception-translations:
+    status: todo
+    comment: run_audit's HomeAssistantError uses a hard-coded message.
+  icon-translations:
+    status: exempt
+    comment: The voltage device class supplies the icon.
+  reconfiguration-flow:
+    status: exempt
+    comment: The config entry holds no data. Every setting is in the options flow.
+  repair-issues:
+    status: todo
+    comment: Candidates are a missing core sensorpush entry and no connectable Bluetooth scanner.
+  stale-devices: done
+
+  # Platinum
+  async-dependency: done
+  inject-websession:
+    status: exempt
+    comment: No HTTP; the integration only talks Bluetooth.
+  strict-typing:
+    status: todo
+    comment: Several functions are untyped and mypy doesn't run in CI.

@@ -1,7 +1,9 @@
 # SensorPush Local
 
+<!-- ha-marketplace:exclude-start -->
 [![Marketplace: custom repository](https://img.shields.io/badge/Marketplace-Custom-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
 ![Version](https://img.shields.io/badge/version-1.0.9-blue.svg)
+<!-- ha-marketplace:exclude-end -->
 
 Battery voltage for your SensorPush sensors in Home Assistant, read straight from each sensor over Bluetooth. No SensorPush cloud account, no gateway, and nothing leaves your network.
 
@@ -23,6 +25,7 @@ Home Assistant's built-in [SensorPush](https://www.home-assistant.io/integration
 * The core [SensorPush](https://www.home-assistant.io/integrations/sensorpush/) integration, set up with your sensors. Every sensor it owns gets audited.
 * A Bluetooth adapter or Bluetooth proxy in range of each sensor that can make active (connectable) connections. ESPHome Bluetooth proxies work well.
 
+<!-- ha-marketplace:exclude-start -->
 ## 🚀 Installation
 
 ### Option 1: Marketplace (Home Assistant 2026.11 and newer, recommended)
@@ -52,6 +55,7 @@ Already installed it with HACS? The upgrade to 2026.11 moves it into the Marketp
 3. Restart Home Assistant.
 
 Manual installs don't get update notifications.
+<!-- ha-marketplace:exclude-end -->
 
 ## ⚙️ Configuration
 
@@ -73,6 +77,11 @@ Saving the options reloads the integration.
 `sensorpush_local.run_audit` audits every sensor now instead of waiting for the daily run. It's handy after a battery swap, or to check a new proxy.
 
 If an audit is already running (scheduled, startup or manual), the call is skipped and the current values are kept.
+
+## 🗑️ Removal
+
+1. Go to **Settings > Devices & services > SensorPush Local**, open the **⋮** menu and select **Delete**. This removes the Battery Voltage entities. The SensorPush devices and their temperature and humidity entities belong to the core SensorPush integration and stay.
+2. To remove the files as well, uninstall SensorPush Local from the Marketplace (or HACS), or delete `/config/custom_components/sensorpush_local` for a manual install. Then restart Home Assistant.
 
 ## 📊 Attributes
 
