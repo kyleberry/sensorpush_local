@@ -42,6 +42,17 @@ test = [
     "pylint==4.1.4",
 ]
 
+[dependency-groups]
+# The git hooks (SENS-30). uv installs the dev group by default, so
+# `uv sync --extra test` and `uv run` keep it. The installed hook runs the
+# main checkout's .venv Python, so worktrees use these too.
+dev = [
+    "pre-commit==4.7.0",
+    # Puts shellcheck on the venv's PATH for the actionlint hook. Keep it at the
+    # shellcheck-py rev in .pre-commit-config.yaml.
+    "shellcheck-py==0.11.0.1",
+]
+
 [tool.uv]
 # Only lock for the platforms this project is developed and tested on. On Intel
 # macOS, aioesphomeapi caps cryptography below what homeassistant pins, so the
