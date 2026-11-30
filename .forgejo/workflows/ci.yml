@@ -91,3 +91,4 @@ jobs:
           shell-files: |
             .devcontainer/post-create.sh
             .devcontainer/smoke-test.sh
+            scripts/venv-shellcheck

@@ -64,7 +64,7 @@ Configuration lives in `pyproject.toml` (`[tool.black]`, `[tool.isort]`, `[tool.
 
 ### pre-commit hooks
 
-`.pre-commit-config.yaml` runs ShellCheck and actionlint over shell scripts and Forgejo workflows. `pre-commit` and `shellcheck-py` are in the `dev` dependency group, which `uv sync` installs by default, so after the setup above run `uv run pre-commit install` once to install the git hook. The hook runs this checkout's `.venv`, and git worktrees share it. Run `uv run pre-commit run --all-files` to check everything by hand. The actionlint hook checks workflows' inline shell with ShellCheck only when `shellcheck` is on `PATH`, and skips that check silently otherwise. `uv run` puts the venv's copy (from `shellcheck-py`) on `PATH`, but a plain `git commit` doesn't, so for the hook either install ShellCheck system-wide (`brew install shellcheck`, `apt install shellcheck`) or commit from an activated venv. CI's workflow lint always runs ShellCheck.
+`.pre-commit-config.yaml` runs ShellCheck and actionlint over shell scripts and Forgejo workflows. `pre-commit` and `shellcheck-py` are in the `dev` dependency group, which `uv sync` installs by default, so after the setup above run `uv run pre-commit install` once to install the git hook. The hook runs this checkout's `.venv`, and git worktrees share it. Run `uv run pre-commit run --all-files` to check everything by hand. The actionlint hook checks workflows' inline shell with the venv's ShellCheck through `scripts/venv-shellcheck`, so no system ShellCheck is needed. actionlint would skip that check silently if it couldn't find ShellCheck, so the wrapper fails loudly when the `.venv` is missing.
 
 ## Managing dependencies
 

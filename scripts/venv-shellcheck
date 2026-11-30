@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# ShellCheck from the main checkout's .venv (the dev group's shellcheck-py),
+# for the actionlint pre-commit hook's -shellcheck flag (SENS-31).
+#
+# actionlint silently skips its ShellCheck pass when it can't find the
+# executable, and a plain `git commit` runs the hook without the venv's bin
+# on PATH. This wrapper gives the hook a fixed path that fails loudly instead.
+# Worktrees share the main checkout's .venv, as the git hook itself does.
+set -euo pipefail
+
+main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+shellcheck="$main/.venv/bin/shellcheck"
+if [[ ! -x "$shellcheck" ]]; then
+  echo "venv-shellcheck: $shellcheck not found. Run \`uv sync --extra test\` in $main." >&2
+  exit 1
+fi
+exec "$shellcheck" "$@"
