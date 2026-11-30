@@ -13,6 +13,8 @@ on:
     branches: ["main"]
 
 jobs:
+  # release.yml's test job runs the same steps before cutting a release
+  # branch. Change both together.
   test:
     runs-on: debian-trixie
     container:
