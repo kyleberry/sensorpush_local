@@ -8,8 +8,24 @@ from custom_components.sensorpush_local import SensorPushCoordinator
 from custom_components.sensorpush_local.const import DOMAIN, SENSORPUSH_DOMAIN
 
 
+@pytest.fixture(name="no_adapter_history")
+def fixture_no_adapter_history():
+    """Give the mocked BlueZ adapters an empty advertisement history.
+
+    The harness's mock_bluetooth_adapters fixture fakes a Linux adapter but
+    leaves LinuxAdapters.history live, and reading it unpacks D-Bus data with
+    dbus_fast. dbus_fast only installs on Linux, so on macOS the bluetooth
+    component fails to set up. The manifest lists bluetooth in
+    `dependencies`, so this integration then fails to set up too.
+    """
+    with patch("bluetooth_adapters.systems.linux.LinuxAdapters.history", {}):
+        yield
+
+
 @pytest.fixture(autouse=True)
-def auto_enable_bluetooth(enable_bluetooth):  # pylint: disable=unused-argument
+def auto_enable_bluetooth(
+    no_adapter_history, enable_bluetooth
+):  # pylint: disable=unused-argument
     """Enable bluetooth for all tests automatically."""
     return
 

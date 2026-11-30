@@ -1,11 +1,4 @@
 {
   "name": "SensorPush Local",
-  "iot_class": "local_polling",
-  "render_readme": true,
-  "type": "integration",
-  "homeassistant": "2026.10.0",
-  "requirements": [
-    "bleak-retry-connector>=4.7.1"
-  ],
-  "icon": "https://raw.githubusercontent.com/kyleberry/sensorpush_local/main/custom_components/sensorpush_local/brand/icon.png"
+  "homeassistant": "2026.10.0"
 }

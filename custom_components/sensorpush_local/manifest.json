@@ -1,15 +1,19 @@
 {
   "domain": "sensorpush_local",
   "name": "SensorPush Local",
+  "categories": [
+    "sensors.temperature_humidity"
+  ],
   "codeowners": [
     "@kyleberry"
   ],
   "config_flow": true,
+  "dependencies": [
+    "bluetooth"
+  ],
   "documentation": "https://github.com/kyleberry/sensorpush_local",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/kyleberry/sensorpush_local/issues",
-  "requirements": [
-    "bleak-retry-connector>=4.7.1"
-  ],
+  "single_config_entry": true,
   "version": "1.0.9"
 }
