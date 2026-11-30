@@ -4,8 +4,9 @@ name: Validate
 # https://contributors.home-assistant.io/marketplace/reference/validation/:
 # hassfest and the HACS action. The catalog requires both to pass.
 #
-# The reference runs them as GitHub Actions, but Actions are off on the
-# GitHub mirror, so they run here. Both are Docker images run on the host's
+# The reference runs them as GitHub Actions; .github/workflows/validate.yaml
+# does that on the GitHub mirror (SENS-28), for the public run links the
+# catalog PR needs. They run here too, so Forgejo PRs get hassfest. Both are Docker images run on the host's
 # Docker daemon, like ci-image.yml. hassfest gets the integration piped in as
 # a tar, because the host daemon can't see the job container's workspace.
 #

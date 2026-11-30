@@ -1,0 +1,45 @@
+name: Validate
+
+# Home Assistant's two checks for Marketplace integrations, as GitHub Actions
+# on the GitHub mirror (SENS-28). The reference workflow from
+# https://contributors.home-assistant.io/marketplace/reference/validation/.
+# The hacs/default catalog PR needs links to passing public runs of both, and
+# Forgejo run links aren't viewable by HACS reviewers.
+#
+# Forgejo ignores .github/workflows because .forgejo/workflows exists, so this
+# runs only on GitHub. .forgejo/workflows/validate.yml runs the same checks on
+# Forgejo for PRs. The mirror's Actions settings allow only GitHub-owned
+# actions, hacs/action and home-assistant/actions/hassfest.
+#
+# hassfest@master and hacs/action@main are unpinned on purpose, as in the
+# reference: both track Home Assistant's current rules.
+
+on:
+  push:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hassfest:
+    name: hassfest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run hassfest
+        uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    name: HACS
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Run HACS validation
+        uses: hacs/action@main
+        with:
+          category: integration
