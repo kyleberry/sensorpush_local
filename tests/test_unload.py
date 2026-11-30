@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.sensorpush_local import async_unload_entry
@@ -84,10 +85,9 @@ async def test_unload_cancels_running_audit(hass, trigger):
 
             assert await hass.config_entries.async_unload(entry.entry_id)
             if trigger == "manual":
-                with pytest.raises(
-                    HomeAssistantError, match="config entry was unloaded"
-                ):
+                with pytest.raises(HomeAssistantError) as err:
                     await service_task
+                assert err.value.translation_key == "audit_cancelled"
             assert entry.state is ConfigEntryState.NOT_LOADED
             unsubscribe.assert_called_once_with()
             assert not hasattr(entry, "runtime_data")
@@ -146,3 +146,30 @@ async def test_unload_cleanup_depends_on_platform_unload(hass, unload_ok):
             assert entry.runtime_data is coordinator
         if not unload_ok:
             assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_remove_entry_clears_repair(hass):
+    """Deleting the entry removes the sensorpush_not_set_up repair."""
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    with (
+        patch(
+            "custom_components.sensorpush_local.coordinator.Store.async_load",
+            new_callable=AsyncMock,
+            return_value=None,
+        ),
+        patch(
+            "custom_components.sensorpush_local.coordinator.Store.async_save",
+            new_callable=AsyncMock,
+        ),
+    ):
+        # No core sensorpush entry, so the startup audit raises the repair
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        issue_reg = ir.async_get(hass)
+        assert issue_reg.async_get_issue(DOMAIN, "sensorpush_not_set_up")
+
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+    assert issue_reg.async_get_issue(DOMAIN, "sensorpush_not_set_up") is None

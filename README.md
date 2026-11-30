@@ -7,17 +7,17 @@
 
 Battery voltage for your SensorPush sensors in Home Assistant, read straight from each sensor over Bluetooth. No SensorPush cloud account, no gateway, and nothing leaves your network.
 
-Home Assistant's built-in [SensorPush](https://www.home-assistant.io/integrations/sensorpush/) integration already picks up temperature and humidity from the sensors' Bluetooth broadcasts. This integration adds a **Battery Voltage** entity to each of those sensors: once a day it connects to every sensor, through a local Bluetooth adapter or an ESPHome Bluetooth proxy, and reads the battery in millivolts. That's enough warning to swap a battery before a sensor in the freezer goes quiet.
+Home Assistant's built-in [SensorPush](https://www.home-assistant.io/integrations/sensorpush/) integration already picks up temperature and humidity from the sensors' Bluetooth broadcasts. This integration adds a **Battery voltage** entity to each of those sensors: once a day it connects to every sensor, through a local Bluetooth adapter or an ESPHome Bluetooth proxy, and reads the battery in millivolts. That's enough warning to swap a battery before a sensor in the freezer goes quiet.
 
 ## ✨ Features
 
 * **Daily battery audits:** Connects to each sensor once a day (3:00am local time by default, configurable) and reads its battery voltage. The first audit runs in the background at startup, so it never holds up Home Assistant.
 * **Knows your hardware:** Detects the sensor generation (HT1 or HT.w/HTP.xw) and applies the right voltage conversion for it.
 * **Gentle on your proxies:** Connects to one sensor at a time, so audits don't fight over a Bluetooth proxy. A failed connection (a timeout or BLE error) is retried after a 10-second pause, and the retry can go through a different proxy.
-* **Shows when a sensor can't be read:** If a sensor's audit fails (out of range, no free proxy, a bad reply), its Battery Voltage entity becomes unavailable until the next successful audit, so a struggling sensor is easy to spot. The log gets one line when a sensor becomes unavailable and one when it's back; enable debug logging for `custom_components.sensorpush_local` to see each connection attempt. Readings are saved to storage, so they survive a restart.
-* **Lives on your existing devices:** The Battery Voltage entity attaches to the SensorPush device the core integration already created, rather than adding a second device. Add or remove a sensor in the core integration and its Battery Voltage entity follows, without a reload.
+* **Shows when a sensor can't be read:** If a sensor's audit fails (out of range, no free proxy, a bad reply), its Battery voltage entity becomes unavailable until the next successful audit, so a struggling sensor is easy to spot. The log gets one line when a sensor becomes unavailable and one when it's back; enable debug logging for `custom_components.sensorpush_local` to see each connection attempt. Readings are saved to storage, so they survive a restart.
+* **Lives on your existing devices:** The Battery voltage entity attaches to the SensorPush device the core integration already created, rather than adding a second device, and is listed under the device's **Diagnostic** entities. Add or remove a sensor in the core integration and its Battery voltage entity follows, without a reload.
 * **Cleans up after Home Assistant 2026.8:** That release's device registry migration left a duplicate of every SensorPush device. On setup, this integration removes the duplicates and moves their entities back onto the core SensorPush device.
-* **Troubleshooting built in:** Each reading records the signal strength, the proxy that took it and the raw value, and the integration supports Home Assistant's diagnostics download.
+* **Troubleshooting built in:** Each reading records the signal strength, the proxy that took it and the raw value, and the integration supports Home Assistant's diagnostics download. If the core SensorPush integration isn't set up, a repair under **Settings > System > Repairs** says so.
 
 ## 📋 Requirements
 
@@ -80,7 +80,7 @@ If an audit is already running (scheduled, startup or manual), the call is skipp
 
 ## 🗑️ Removal
 
-1. Go to **Settings > Devices & services > SensorPush Local**, open the **⋮** menu and select **Delete**. This removes the Battery Voltage entities. The SensorPush devices and their temperature and humidity entities belong to the core SensorPush integration and stay.
+1. Go to **Settings > Devices & services > SensorPush Local**, open the **⋮** menu and select **Delete**. This removes the Battery voltage entities. The SensorPush devices and their temperature and humidity entities belong to the core SensorPush integration and stay.
 2. To remove the files as well, uninstall SensorPush Local from the Marketplace (or HACS), or delete `/config/custom_components/sensorpush_local` for a manual install. Then restart Home Assistant.
 
 ## 📟 Supported devices
@@ -163,7 +163,7 @@ actions:
 
 ## 📊 Attributes
 
-Each Battery Voltage entity (in volts) carries these attributes for troubleshooting:
+Each Battery voltage entity (in volts) carries these attributes for troubleshooting:
 
 * `rssi_at_read`: signal strength when the reading was taken.
 * `proxy_source`: the Bluetooth adapter or proxy that took the reading, by its friendly name (e.g. "Living Room Hub"), or its raw identifier (e.g. `hci0`) if Home Assistant doesn't know the name.

@@ -31,5 +31,26 @@
       "name": "Run Manual Audit",
       "description": "Triggers an immediate Bluetooth GATT audit for all configured sensors."
     }
+  },
+  "entity": {
+    "sensor": {
+      "battery_voltage": {
+        "name": "Battery voltage"
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "SensorPush Local isn't loaded, so it can't run an audit."
+    },
+    "audit_cancelled": {
+      "message": "The audit was cancelled because SensorPush Local was unloaded."
+    }
+  },
+  "issues": {
+    "sensorpush_not_set_up": {
+      "title": "The SensorPush integration isn't set up",
+      "description": "SensorPush Local adds battery voltage to the sensors of Home Assistant's SensorPush integration, which isn't set up, so there's nothing to audit. Add the SensorPush integration under **Settings > Devices & services**. This message clears at the next audit after that (run the `sensorpush_local.run_audit` action to check now)."
+    }
   }
 }

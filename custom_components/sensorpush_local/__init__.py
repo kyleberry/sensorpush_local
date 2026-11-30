@@ -7,11 +7,16 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_DAILY_AUDIT_HOUR, DEFAULT_DAILY_AUDIT_HOUR, DOMAIN
-from .coordinator import SensorPushConfigEntry, SensorPushCoordinator
+from .coordinator import (
+    ISSUE_SENSORPUSH_NOT_SET_UP,
+    SensorPushConfigEntry,
+    SensorPushCoordinator,
+)
 from .devices import async_remove_duplicate_devices
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,7 +41,9 @@ async def async_setup(
     ) -> None:
         entries = hass.config_entries.async_loaded_entries(DOMAIN)
         if not entries:
-            raise ServiceValidationError("SensorPush Local is not loaded")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="not_loaded"
+            )
         entry: SensorPushConfigEntry = entries[0]
         _LOGGER.info("Manual SensorPush Local Audit triggered")
         try:
@@ -50,7 +57,7 @@ async def async_setup(
             if task is None or task.cancelling():
                 raise
             raise HomeAssistantError(
-                "Audit cancelled because the config entry was unloaded"
+                translation_domain=DOMAIN, translation_key="audit_cancelled"
             ) from err
 
     hass.services.async_register(DOMAIN, SERVICE_RUN_AUDIT, handle_manual_audit)
@@ -119,3 +126,14 @@ async def _async_reload_entry(
 async def async_unload_entry(hass: HomeAssistant, entry: SensorPushConfigEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(
+    hass: HomeAssistant, entry: SensorPushConfigEntry  # pylint: disable=unused-argument
+) -> None:
+    """Clear this integration's repair when the entry is deleted.
+
+    Audits clear it once the core integration is set up, but with the entry
+    gone no audit runs, and the repair would outlive the integration.
+    """
+    ir.async_delete_issue(hass, DOMAIN, ISSUE_SENSORPUSH_NOT_SET_UP)

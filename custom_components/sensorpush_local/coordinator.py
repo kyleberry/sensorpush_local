@@ -9,7 +9,8 @@ from bleak_retry_connector import BleakClientWithServiceCache as BleakClient
 from bleak_retry_connector import establish_connection
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -20,6 +21,7 @@ from .const import (
     CONF_MAX_RETRIES,
     DEFAULT_MAX_RETRIES,
     DOMAIN,
+    SENSORPUSH_DOMAIN,
 )
 from .devices import async_get_source_devices
 
@@ -27,6 +29,7 @@ _LOGGER = logging.getLogger(__name__)
 
 _RETRY_DELAY_SECS = 10  # seconds between retry attempts
 _HT1_FLAG_BIT = 0x8000  # HT1 battery flag, not part of the reading
+ISSUE_SENSORPUSH_NOT_SET_UP = "sensorpush_not_set_up"
 _STORAGE_KEY = f"{DOMAIN}.data"
 _STORAGE_VERSION = 1
 
@@ -81,6 +84,8 @@ class SensorPushCoordinator(DataUpdateCoordinator):
             return self.data
 
         async with self._audit_lock:
+            self._async_update_issues()
+
             # Carry forward last-known data; only overwrite on successful audit
             new_data = dict(self.data or {})
 
@@ -114,6 +119,28 @@ class SensorPushCoordinator(DataUpdateCoordinator):
             )
             await self._store.async_save(new_data)
             return new_data
+
+    @callback
+    def _async_update_issues(self) -> None:
+        """Raise or clear the repair issue for a missing core SensorPush integration.
+
+        Checked at every audit, so adding the integration clears it on the next
+        one. There's deliberately no issue for "no connectable Bluetooth
+        scanner": ESPHome proxies connect after startup, so the startup audit
+        would raise it on a working system and leave it up for a day.
+        """
+        if self.hass.config_entries.async_entries(SENSORPUSH_DOMAIN):
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_SENSORPUSH_NOT_SET_UP)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            ISSUE_SENSORPUSH_NOT_SET_UP,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_SENSORPUSH_NOT_SET_UP,
+            learn_more_url="https://www.home-assistant.io/integrations/sensorpush/",
+        )
 
     async def audit_device(self, mac: str, name: str):
         """Perform a GATT audit, retrying on timeout or BLE errors.

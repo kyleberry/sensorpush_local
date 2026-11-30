@@ -6,6 +6,7 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.sensorpush_local import (
@@ -131,8 +132,9 @@ async def test_run_audit_without_loaded_entry(hass):
     await async_setup(hass, {})
     assert hass.services.has_service(DOMAIN, "run_audit")
 
-    with pytest.raises(ServiceValidationError, match="not loaded"):
+    with pytest.raises(ServiceValidationError) as err:
         await hass.services.async_call(DOMAIN, "run_audit", blocking=True)
+    assert err.value.translation_key == "not_loaded"
 
 
 @pytest.mark.asyncio
@@ -433,3 +435,18 @@ async def test_failed_audit_marks_unavailable_and_logs_transitions_once(
     assert mac not in mock_coordinator.unavailable
     assert result[mac] == fresh
     assert caplog.text.count(available_msg) == 1
+
+
+@pytest.mark.asyncio
+async def test_repair_issue_when_core_sensorpush_missing(hass, mock_coordinator):
+    """An audit with no core sensorpush entry raises a repair; adding one clears it."""
+    issue_reg = ir.async_get(hass)
+
+    await mock_coordinator._async_update_data()
+    issue = issue_reg.async_get_issue(DOMAIN, "sensorpush_not_set_up")
+    assert issue is not None
+    assert issue.translation_key == "sensorpush_not_set_up"
+
+    MockConfigEntry(domain="sensorpush", data={}).add_to_hass(hass)
+    await mock_coordinator._async_update_data()
+    assert issue_reg.async_get_issue(DOMAIN, "sensorpush_not_set_up") is None

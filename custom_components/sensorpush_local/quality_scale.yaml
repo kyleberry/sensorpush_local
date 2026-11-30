@@ -81,19 +81,13 @@ rules:
   docs-troubleshooting: done
   docs-use-cases: done
   dynamic-devices: done
-  entity-category:
-    status: todo
-    comment: Battery Voltage probably belongs in EntityCategory.DIAGNOSTIC.
+  entity-category: done
   entity-device-class: done
   entity-disabled-by-default:
     status: exempt
     comment: The integration has one entity per sensor, and it's the reason to install it.
-  entity-translations:
-    status: todo
-    comment: The entity name comes from _attr_name, not a translation_key.
-  exception-translations:
-    status: todo
-    comment: run_audit's HomeAssistantError and ServiceValidationError use hard-coded messages.
+  entity-translations: done
+  exception-translations: done
   icon-translations:
     status: exempt
     comment: The voltage device class supplies the icon.
@@ -101,8 +95,11 @@ rules:
     status: exempt
     comment: The config entry holds no data. Every setting is in the options flow.
   repair-issues:
-    status: todo
-    comment: Candidates are a missing core sensorpush entry and no connectable Bluetooth scanner.
+    status: done
+    comment: >-
+      Raises a repair when the core SensorPush integration isn't set up. No
+      repair for a missing connectable scanner: proxies connect after startup,
+      so the startup audit would raise it on a working system.
   stale-devices: done
 
   # Platinum

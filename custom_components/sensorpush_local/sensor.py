@@ -5,6 +5,7 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
+from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import EVENT_DEVICE_REGISTRY_UPDATED
@@ -93,7 +94,10 @@ class SensorPushVoltageSensor(CoordinatorEntity, SensorEntity):
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = "V"
     _attr_has_entity_name = True
-    _attr_name = "Battery Voltage"
+    # Name from strings.json (entity.sensor.battery_voltage)
+    _attr_translation_key = "battery_voltage"
+    # Battery health of the device, like core integrations' battery sensors
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_suggested_display_precision = 2
 
     def __init__(self, coordinator, device, mac):

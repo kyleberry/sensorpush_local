@@ -8,6 +8,7 @@ integration owns the devices; this integration must only link to them.
 from unittest.mock import patch
 
 import pytest
+from homeassistant.const import EntityCategory
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
@@ -59,7 +60,9 @@ async def test_fresh_install_links_entity_to_core_device(hass, our_entry, core_d
     assert entity_id is not None
     assert ent_reg.async_get(entity_id).device_id == core_device.id
     assert not dr.async_entries_for_config_entry(dr.async_get(hass), our_entry.entry_id)
-    assert hass.states.get(entity_id).name == "Kitchen Battery Voltage"
+    # Name from strings.json via translation_key
+    assert hass.states.get(entity_id).name == "Kitchen Battery voltage"
+    assert ent_reg.async_get(entity_id).entity_category is EntityCategory.DIAGNOSTIC
 
 
 async def test_setup_removes_duplicate_device_and_keeps_entity(
