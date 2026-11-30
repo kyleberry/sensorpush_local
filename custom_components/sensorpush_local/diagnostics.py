@@ -1,3 +1,5 @@
+from typing import Any
+
 from homeassistant.core import HomeAssistant
 
 from .const import (
@@ -12,7 +14,7 @@ from .coordinator import SensorPushConfigEntry
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,  # pylint: disable=unused-argument
     entry: SensorPushConfigEntry,
-) -> dict:
+) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
     coordinator = entry.runtime_data
 

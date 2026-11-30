@@ -1,4 +1,5 @@
 import logging
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -6,14 +7,15 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import EntityCategory
-from homeassistant.core import callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import EVENT_DEVICE_REGISTRY_UPDATED
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.entity_registry import async_get as async_get_entity_registry
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, SENSORPUSH_DOMAIN
-from .coordinator import SensorPushConfigEntry
+from .coordinator import SensorPushConfigEntry, SensorPushCoordinator
 from .devices import async_get_source_devices, mac_from_identifiers
 
 _LOGGER = logging.getLogger(__name__)
@@ -23,10 +25,15 @@ PARALLEL_UPDATES = 0
 
 
 def _unique_id(mac: str) -> str:
+    """Return the entity's unique ID for a sensor MAC."""
     return f"sp_{mac.replace(':', '').lower()}_volt_native"
 
 
-async def async_setup_entry(hass, entry: SensorPushConfigEntry, async_add_entities):
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: SensorPushConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
     """Set up SensorPush entities from a config entry."""
     coordinator = entry.runtime_data
     ent_reg = async_get_entity_registry(hass)
@@ -39,7 +46,7 @@ async def async_setup_entry(hass, entry: SensorPushConfigEntry, async_add_entiti
     )
 
     @callback
-    def _handle_device_added(device_id):
+    def _handle_device_added(device_id: str) -> None:
         # (device, None) when the device isn't owned by a sensorpush entry
         device, sp_entry = dr.async_get_device_and_config_entry_for_domain(
             hass, device_id, domain=SENSORPUSH_DOMAIN, include_child_devices=False
@@ -54,7 +61,7 @@ async def async_setup_entry(hass, entry: SensorPushConfigEntry, async_add_entiti
         async_add_entities([SensorPushVoltageSensor(coordinator, device, mac)])
 
     @callback
-    def _handle_device_removed(device_dict):
+    def _handle_device_removed(device_dict: dict[str, Any]) -> None:
         mac = mac_from_identifiers(tuple(i) for i in device_dict.get("identifiers", ()))
         if not mac:
             return
@@ -67,18 +74,20 @@ async def async_setup_entry(hass, entry: SensorPushConfigEntry, async_add_entiti
         hass.loop.call_soon(_remove_entity, mac)
 
     @callback
-    def _remove_entity(mac):
+    def _remove_entity(mac: str) -> None:
         if entity_id := ent_reg.async_get_entity_id("sensor", DOMAIN, _unique_id(mac)):
             _LOGGER.info("SensorPush device %s removed; removing %s", mac, entity_id)
             ent_reg.async_remove(entity_id)
 
     @callback
-    def _handle_device_registry_update(event):
-        action = event.data.get("action")
-        if action == "create":
-            _handle_device_added(event.data["device_id"])
-        elif action == "remove":
-            _handle_device_removed(event.data.get("device") or {})
+    def _handle_device_registry_update(
+        event: Event[dr.EventDeviceRegistryUpdatedData],
+    ) -> None:
+        data = event.data
+        if data["action"] == "create":
+            _handle_device_added(data["device_id"])
+        elif data["action"] == "remove":
+            _handle_device_removed(data["device"])
 
     entry.async_on_unload(
         hass.bus.async_listen(
@@ -87,7 +96,7 @@ async def async_setup_entry(hass, entry: SensorPushConfigEntry, async_add_entiti
     )
 
 
-class SensorPushVoltageSensor(CoordinatorEntity, SensorEntity):
+class SensorPushVoltageSensor(CoordinatorEntity[SensorPushCoordinator], SensorEntity):
     """Native Voltage Sensor pulling from the central Coordinator."""
 
     _attr_device_class = SensorDeviceClass.VOLTAGE
@@ -100,7 +109,9 @@ class SensorPushVoltageSensor(CoordinatorEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_suggested_display_precision = 2
 
-    def __init__(self, coordinator, device, mac):
+    def __init__(
+        self, coordinator: SensorPushCoordinator, device: dr.DeviceEntry, mac: str
+    ) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator)
         self._mac = mac
@@ -111,7 +122,7 @@ class SensorPushVoltageSensor(CoordinatorEntity, SensorEntity):
         self.device_entry = device
 
     @property
-    def native_value(self):
+    def native_value(self) -> float | None:
         """Return the voltage from the last successful coordinator audit."""
         if self.coordinator.data is None:
             return None
@@ -119,7 +130,7 @@ class SensorPushVoltageSensor(CoordinatorEntity, SensorEntity):
         return device_data.get("voltage")
 
     @property
-    def extra_state_attributes(self):
+    def extra_state_attributes(self) -> dict[str, Any]:
         """Return the hardened audit attributes."""
         if self.coordinator.data is None:
             return {}

@@ -7,6 +7,7 @@ itself.
 """
 
 import logging
+from collections.abc import Iterable
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -19,7 +20,7 @@ from .const import SENSORPUSH_DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 
-def mac_from_identifiers(identifiers) -> str | None:
+def mac_from_identifiers(identifiers: Iterable[tuple[str, str]]) -> str | None:
     """Return the upper-case MAC from a device's ("bluetooth", mac) identifier."""
     return next(
         (str(i[1]).upper() for i in identifiers if i[0] == "bluetooth"),

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from datetime import datetime
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
@@ -93,7 +94,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SensorPushConfigEntry) -
     daily_hour = entry.options.get(CONF_DAILY_AUDIT_HOUR, DEFAULT_DAILY_AUDIT_HOUR)
 
     @callback
-    def _handle_daily_audit(_now):
+    def _handle_daily_audit(_now: datetime) -> None:
         _LOGGER.info(
             "Scheduled daily SensorPush Local audit firing (hour=%d)", daily_hour
         )

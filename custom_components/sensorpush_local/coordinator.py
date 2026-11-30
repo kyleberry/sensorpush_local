@@ -3,11 +3,14 @@
 import asyncio
 import logging
 import struct
+from typing import Any
 
-from bleak import BleakError
+from bleak.backends.device import BLEDevice
+from bleak.exc import BleakError
 from bleak_retry_connector import BleakClientWithServiceCache as BleakClient
 from bleak_retry_connector import establish_connection
 from homeassistant.components import bluetooth
+from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
@@ -33,13 +36,18 @@ ISSUE_SENSORPUSH_NOT_SET_UP = "sensorpush_not_set_up"
 _STORAGE_KEY = f"{DOMAIN}.data"
 _STORAGE_VERSION = 1
 
+# One sensor's last successful audit (voltage, rssi, raw_v, ...)
+type AuditData = dict[str, Any]
+# Audit data by upper-case MAC
+type CoordinatorData = dict[str, AuditData]
 
-class SensorPushCoordinator(DataUpdateCoordinator):
+
+class SensorPushCoordinator(DataUpdateCoordinator[CoordinatorData]):
     """Manage Bluetooth audits centrally with a global lock."""
 
     config_entry: "SensorPushConfigEntry"
 
-    def __init__(self, hass: HomeAssistant, entry: "SensorPushConfigEntry"):
+    def __init__(self, hass: HomeAssistant, entry: "SensorPushConfigEntry") -> None:
         super().__init__(
             hass,
             _LOGGER,
@@ -54,7 +62,9 @@ class SensorPushCoordinator(DataUpdateCoordinator):
         # audit is already running.
         self._audit_lock = asyncio.Lock()
         self.data = {}
-        self._store = Store(hass, _STORAGE_VERSION, _STORAGE_KEY)
+        self._store: Store[CoordinatorData] = Store(
+            hass, _STORAGE_VERSION, _STORAGE_KEY
+        )
         # MACs whose last audit failed. Their entities are unavailable until
         # the next successful audit; coordinator.data keeps the last good
         # reading for diagnostics. Not persisted: the startup audit decides.
@@ -68,14 +78,14 @@ class SensorPushCoordinator(DataUpdateCoordinator):
         """Check if an audit pass is in progress."""
         return self._audit_lock.locked()
 
-    async def async_load_persisted_data(self):
+    async def async_load_persisted_data(self) -> None:
         """Seed coordinator data from storage so entities survive a restart."""
         stored = await self._store.async_load()
         if stored:
             self.data = stored
             _LOGGER.debug("Loaded persisted data for %d device(s)", len(stored))
 
-    async def _async_update_data(self):
+    async def _async_update_data(self) -> CoordinatorData:
         """Fetch data for all registered SensorPush devices in a serial loop."""
         if self.is_audit_running() or self.lock.locked():
             _LOGGER.debug(
@@ -142,7 +152,7 @@ class SensorPushCoordinator(DataUpdateCoordinator):
             learn_more_url="https://www.home-assistant.io/integrations/sensorpush/",
         )
 
-    async def audit_device(self, mac: str, name: str):
+    async def audit_device(self, mac: str, name: str) -> AuditData:
         """Perform a GATT audit, retrying on timeout or BLE errors.
 
         Retry count is read from entry options at call time (default: DEFAULT_MAX_RETRIES).
@@ -237,7 +247,13 @@ class SensorPushCoordinator(DataUpdateCoordinator):
 
         return {}
 
-    async def _read_gatt_chars(self, client, service_info, ble_device, name: str):
+    async def _read_gatt_chars(
+        self,
+        client: BleakClient,
+        service_info: BluetoothServiceInfoBleak | None,
+        ble_device: BLEDevice,
+        name: str,
+    ) -> AuditData:
         """Read model and battery GATT characteristics and return parsed audit data."""
         res_model = await asyncio.wait_for(client.read_gatt_char(CHAR_MODEL), 10.0)
         res_batt = await asyncio.wait_for(client.read_gatt_char(CHAR_BATTERY), 10.0)
