@@ -91,7 +91,7 @@ Each Battery Voltage entity (in volts) carries these attributes for troubleshoot
 * `proxy_source`: the Bluetooth adapter or proxy that took the reading, by its friendly name (e.g. "Living Room Hub"), or its raw identifier (e.g. `hci0`) if Home Assistant doesn't know the name.
 * `last_audit`: ISO timestamp (UTC) of the last successful reading.
 * `raw_value`: the raw millivolt count from the sensor firmware, before the HT1 voltage offset is applied. For an HT1 with `battery_flag` set, it includes that flag bit (32768).
-* `battery_flag`: HT1 only. The sensor sets this once its battery runs low (it has been seen once readings drop below about 2.85 V), and the voltage reading stops updating while it's set. It's an early warning, not a dead battery, but replace the battery soon. SensorPush doesn't document it.
+* `battery_flag`: HT1 only. The sensor sets this once its battery runs low (it has been seen once readings drop below about 2.85 V), and the voltage reading stops updating while it's set. It's an early warning, not a dead battery, but replace the battery soon. Taking the battery out and putting it back also clears the flag until the sensor flags again, so reseating it gets you live readings in the meantime. SensorPush doesn't document this flag.
 * `temp_at_read`: the raw temperature value returned alongside the battery reading. Its units depend on the device; it isn't calibrated °C.
 * `model_type`: the detected hardware generation, `Legacy (HT1)` or `Modern (HT.w/HTP.xw)`.
 
