@@ -312,3 +312,45 @@ async def test_source_and_rssi_fallback_when_service_info_none(hass, mock_coordi
 
     assert result["rssi"] is None
     assert result["source"] == "hci0"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("model", "payload", "voltage", "flag"),
+    [
+        # HT1 with bit 15 set: masked to 0x0274 = 628 -> 2.768 V, not 35.536 V
+        (MOCK_MODEL_HT1, b"\x74\x82\x00\x00", 2.768, True),
+        (MOCK_MODEL_HT1, MOCK_BATT_860MV, 3.0, False),
+        # HT.w readings are plain millivolts; no flag handling
+        (MOCK_MODEL_HTW, b"\x6c\x0c\x00\x00", 3.18, False),
+    ],
+)
+async def test_ht1_battery_flag_bit_is_masked(
+    mock_coordinator, model, payload, voltage, flag
+):
+    """HT1's bit 15 is a flag, not part of the voltage (SENS-24)."""
+    mock_ble = MagicMock()
+    mock_ble.address = "AA:BB:CC:DD:EE:FF"
+    with (
+        patch(
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address",
+            return_value=mock_ble,
+        ),
+        patch(
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_last_service_info",
+            return_value=_mock_service_info(),
+        ),
+        patch(
+            "custom_components.sensorpush_local.coordinator.establish_connection"
+        ) as mock_conn,
+    ):
+        mock_client = AsyncMock()
+        mock_client.read_gatt_char.side_effect = [model, payload]
+        mock_conn.return_value.__aenter__.return_value = mock_client
+
+        result = await mock_coordinator.audit_device("AA:BB:CC:DD:EE:FF", "Sensor")
+
+    assert result["voltage"] == voltage
+    assert result["battery_flag"] is flag
+    # raw_v keeps the value as read, flag bit included, for troubleshooting
+    assert result["raw_v"] == int.from_bytes(payload[:2], "little")

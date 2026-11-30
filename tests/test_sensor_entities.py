@@ -66,6 +66,7 @@ async def test_sensor_state_reporting(hass, mock_coordinator):
     assert attrs["temp_at_read"] == 22.5
     assert attrs["last_audit"] == "2026-03-21T22:00:00"
     assert attrs["model_type"] == "Legacy (HT1)"
+    assert attrs["battery_flag"] is False
 
     # 7. Verify unique_id
     assert sensor.unique_id == f"sp_{mac_addr.replace(':', '').lower()}_volt_native"

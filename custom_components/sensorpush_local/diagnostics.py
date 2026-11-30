@@ -37,6 +37,7 @@ async def async_get_config_entry_diagnostics(
                 "model_type": (
                     "Legacy (HT1)" if data.get("is_legacy") else "Modern (HT.w/HTP.xw)"
                 ),
+                "battery_flag": data.get("battery_flag", False),
                 "last_audit": data.get("timestamp"),
                 "unavailable": mac in coordinator.unavailable,
             }

@@ -128,6 +128,7 @@ class SensorPushVoltageSensor(CoordinatorEntity, SensorEntity):
             "rssi_at_read": device_data.get("rssi"),
             "proxy_source": device_data.get("source"),
             "raw_value": device_data.get("raw_v"),
+            "battery_flag": device_data.get("battery_flag", False),
             "temp_at_read": device_data.get("temp_at_read"),
             "last_audit": device_data.get("timestamp"),
             "model_type": (

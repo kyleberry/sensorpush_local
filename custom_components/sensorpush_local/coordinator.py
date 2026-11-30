@@ -26,6 +26,7 @@ from .devices import async_get_source_devices
 _LOGGER = logging.getLogger(__name__)
 
 _RETRY_DELAY_SECS = 10  # seconds between retry attempts
+_HT1_FLAG_BIT = 0x8000  # HT1 battery flag, not part of the reading
 _STORAGE_KEY = f"{DOMAIN}.data"
 _STORAGE_VERSION = 1
 
@@ -226,9 +227,7 @@ class SensorPushCoordinator(DataUpdateCoordinator):
         v_raw, t_at_read = struct.unpack("<HH", res_batt)
         is_legacy = len(res_model) == 4
 
-        voltage = (
-            (float(v_raw) + 2140.0) / 1000.0 if is_legacy else float(v_raw) / 1000.0
-        )
+        voltage, battery_flag = _decode_battery(v_raw, is_legacy)
 
         source = (
             service_info.source
@@ -244,9 +243,25 @@ class SensorPushCoordinator(DataUpdateCoordinator):
             "raw_v": v_raw,
             "temp_at_read": t_at_read,
             "is_legacy": is_legacy,
+            "battery_flag": battery_flag,
             "source": source_name,
             "timestamp": dt_util.utcnow().isoformat(),
         }
+
+
+def _decode_battery(v_raw: int, is_legacy: bool) -> tuple[float, bool]:
+    """Return (volts, battery_flag) for a raw battery reading.
+
+    HT1 sets bit 15 once its battery runs low (seen at about 2.85-2.9 V), and
+    the reading stops changing while it's set. It isn't part of the value:
+    without the mask, raw 0x8274 read as 35.5 V (SENS-24).
+    wxfield/ha-sensorpush-ht1's decoder masks it the same way. HT.w readings
+    are plain millivolts.
+    """
+    if not is_legacy:
+        return float(v_raw) / 1000.0, False
+    battery_flag = bool(v_raw & _HT1_FLAG_BIT)
+    return (float(v_raw & ~_HT1_FLAG_BIT) + 2140.0) / 1000.0, battery_flag
 
 
 type SensorPushConfigEntry = ConfigEntry[SensorPushCoordinator]
