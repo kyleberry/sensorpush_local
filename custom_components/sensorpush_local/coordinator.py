@@ -1,0 +1,239 @@
+"""Coordinator that runs the SensorPush Local GATT audits."""
+
+import asyncio
+import logging
+import struct
+
+from bleak import BleakError
+from bleak_retry_connector import BleakClientWithServiceCache as BleakClient
+from bleak_retry_connector import establish_connection
+from homeassistant.components import bluetooth
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CHAR_BATTERY,
+    CHAR_MODEL,
+    CONF_MAX_RETRIES,
+    DEFAULT_MAX_RETRIES,
+    DOMAIN,
+)
+from .devices import async_get_source_devices
+
+_LOGGER = logging.getLogger(__name__)
+
+_RETRY_DELAY_SECS = 10  # seconds between retry attempts
+_STORAGE_KEY = f"{DOMAIN}.data"
+_STORAGE_VERSION = 1
+
+
+class SensorPushCoordinator(DataUpdateCoordinator):
+    """Manage Bluetooth audits centrally with a global lock."""
+
+    config_entry: "SensorPushConfigEntry"
+
+    def __init__(self, hass: HomeAssistant, entry: "SensorPushConfigEntry"):
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=DOMAIN,
+            update_interval=None,
+            config_entry=entry,
+        )
+        # Held per GATT connection, so only one connection runs at a time.
+        self.lock = asyncio.Lock()
+        # Held for a whole audit pass. self.lock is released between sensors
+        # and during retry waits, so it can't tell a second refresh that an
+        # audit is already running.
+        self._audit_lock = asyncio.Lock()
+        self.data = {}
+        self._store = Store(hass, _STORAGE_VERSION, _STORAGE_KEY)
+
+    def is_audit_locked(self) -> bool:
+        """Check if the shared lock is currently held."""
+        return self.lock.locked()
+
+    def is_audit_running(self) -> bool:
+        """Check if an audit pass is in progress."""
+        return self._audit_lock.locked()
+
+    async def async_load_persisted_data(self):
+        """Seed coordinator data from storage so entities survive a restart."""
+        stored = await self._store.async_load()
+        if stored:
+            self.data = stored
+            _LOGGER.debug("Loaded persisted data for %d device(s)", len(stored))
+
+    async def _async_update_data(self):
+        """Fetch data for all registered SensorPush devices in a serial loop."""
+        if self.is_audit_running() or self.lock.locked():
+            _LOGGER.debug(
+                "Audit already in progress — skipping concurrent refresh to preserve existing data."
+            )
+            return self.data
+
+        async with self._audit_lock:
+            # Carry forward last-known data; only overwrite on successful audit
+            new_data = dict(self.data or {})
+
+            # Devices owned by the core sensorpush integration
+            sensor_devices = async_get_source_devices(self.hass)
+
+            updated = 0
+            for device, mac in sensor_devices:
+                name = device.name_by_user or device.name or "Unknown Sensor"
+
+                # Perform the GATT audit
+                result = await self.audit_device(mac, name)
+
+                if result:
+                    new_data[mac] = result
+                    updated += 1
+
+            _LOGGER.info(
+                "SensorPush Local audit complete — %d/%d device(s) updated",
+                updated,
+                len(sensor_devices),
+            )
+            await self._store.async_save(new_data)
+            return new_data
+
+    async def audit_device(self, mac: str, name: str):
+        """Perform a GATT audit, retrying on timeout or BLE errors.
+
+        Retry count is read from entry options at call time (default: DEFAULT_MAX_RETRIES).
+        The lock is released between retry attempts so that other devices in the
+        audit queue are not blocked during the backoff sleep.  Each attempt calls
+        async_ble_device_from_address fresh, so a retry may be routed to a
+        different (now-free) proxy than the one that failed.
+        """
+        max_retries = self.config_entry.options.get(
+            CONF_MAX_RETRIES, DEFAULT_MAX_RETRIES
+        )
+        max_attempts = int(max_retries) + 1
+
+        for attempt in range(1, max_attempts + 1):
+            should_retry = False
+            if self.is_audit_locked():
+                _LOGGER.debug("Audit for %s (%s) deferred: Lock is held...", name, mac)
+                return {}
+
+            async with self.lock:
+                ble_device = bluetooth.async_ble_device_from_address(
+                    self.hass, mac, connectable=True
+                )
+                if not ble_device:
+                    _LOGGER.debug("Device %s (%s) not found by any proxies.", mac, name)
+                    return {}
+
+                # Capture pre-connection advertisement data for RSSI and source.
+                # BLEDevice.rssi was removed in newer bleak/habluetooth; service_info
+                # is the correct way to obtain it in HA.
+                service_info = bluetooth.async_last_service_info(
+                    self.hass, mac, connectable=True
+                )
+
+                try:
+                    async with await establish_connection(
+                        BleakClient, ble_device, name, timeout=45.0
+                    ) as client:
+                        result = await self._read_gatt_chars(
+                            client, service_info, ble_device, name
+                        )
+                        return result
+
+                except asyncio.TimeoutError:
+                    should_retry = True
+                    if attempt < max_attempts:
+                        _LOGGER.warning(
+                            "Timeout for %s (%s) — attempt %d/%d, retrying in %ds",
+                            name,
+                            mac,
+                            attempt,
+                            max_attempts,
+                            _RETRY_DELAY_SECS,
+                        )
+                    else:
+                        _LOGGER.warning(
+                            "Connection timeout for %s (%s) — all %d attempts exhausted.",
+                            name,
+                            mac,
+                            max_attempts,
+                        )
+                except BleakError as err:
+                    should_retry = True
+                    if attempt < max_attempts:
+                        _LOGGER.warning(
+                            "BLE error for %s (%s): %s — attempt %d/%d, retrying in %ds",
+                            name,
+                            mac,
+                            err,
+                            attempt,
+                            max_attempts,
+                            _RETRY_DELAY_SECS,
+                        )
+                    else:
+                        _LOGGER.warning(
+                            "BLE error for %s (%s): %s — all %d attempts exhausted.",
+                            name,
+                            mac,
+                            err,
+                            max_attempts,
+                        )
+                except Exception as err:  # pylint: disable=broad-exception-caught
+                    _LOGGER.error(
+                        "Audit error for %s: %s - %s", name, type(err).__name__, err
+                    )
+                    return {}
+
+            # Lock released. Wait before retry so the proxy has time to free up
+            # and HA may select a different proxy on the next attempt.
+            if should_retry and attempt < max_attempts:
+                await asyncio.sleep(_RETRY_DELAY_SECS)
+
+        return {}
+
+    async def _read_gatt_chars(self, client, service_info, ble_device, name: str):
+        """Read model and battery GATT characteristics and return parsed audit data."""
+        res_model = await asyncio.wait_for(client.read_gatt_char(CHAR_MODEL), 10.0)
+        res_batt = await asyncio.wait_for(client.read_gatt_char(CHAR_BATTERY), 10.0)
+
+        if len(res_batt) != 4:
+            _LOGGER.error(
+                "Malformed battery payload from %s: %d bytes",
+                name,
+                len(res_batt),
+            )
+            return {}
+
+        # v_raw: millivolts; t_at_read: raw uint16 from device (units device-dependent)
+        v_raw, t_at_read = struct.unpack("<HH", res_batt)
+        is_legacy = len(res_model) == 4
+
+        voltage = (
+            (float(v_raw) + 2140.0) / 1000.0 if is_legacy else float(v_raw) / 1000.0
+        )
+
+        source = (
+            service_info.source
+            if service_info
+            else (ble_device.details or {}).get("source", "unknown")
+        )
+        scanner = bluetooth.async_scanner_by_source(self.hass, source)
+        source_name = scanner.name if (scanner and scanner.name) else source
+
+        return {
+            "voltage": round(voltage, 3),
+            "rssi": service_info.rssi if service_info else None,
+            "raw_v": v_raw,
+            "temp_at_read": t_at_read,
+            "is_legacy": is_legacy,
+            "source": source_name,
+            "timestamp": dt_util.utcnow().isoformat(),
+        }
+
+
+type SensorPushConfigEntry = ConfigEntry[SensorPushCoordinator]

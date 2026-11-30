@@ -26,14 +26,16 @@ async def test_audit_timeout_exhausted_after_retries(hass, mock_coordinator, cap
 
     with (
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_ble_device_from_address",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address",
             return_value=mock_ble,
         ),
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_last_service_info",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_last_service_info",
             return_value=_mock_service_info(),
         ),
-        patch("custom_components.sensorpush_local.establish_connection") as mock_conn,
+        patch(
+            "custom_components.sensorpush_local.coordinator.establish_connection"
+        ) as mock_conn,
         patch("asyncio.sleep") as mock_sleep,
     ):
 
@@ -62,18 +64,20 @@ async def test_retry_succeeds_on_second_attempt(hass, mock_coordinator, caplog):
 
     with (
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_ble_device_from_address",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address",
             return_value=mock_ble,
         ),
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_last_service_info",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_last_service_info",
             return_value=_mock_service_info(),
         ),
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_scanner_by_source",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_scanner_by_source",
             return_value=mock_scanner,
         ),
-        patch("custom_components.sensorpush_local.establish_connection") as mock_conn,
+        patch(
+            "custom_components.sensorpush_local.coordinator.establish_connection"
+        ) as mock_conn,
         patch("asyncio.sleep") as mock_sleep,
     ):
 
@@ -103,14 +107,16 @@ async def test_malformed_battery_payload(hass, mock_coordinator, caplog):
 
     with (
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_ble_device_from_address",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address",
             return_value=mock_ble,
         ),
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_last_service_info",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_last_service_info",
             return_value=_mock_service_info(),
         ),
-        patch("custom_components.sensorpush_local.establish_connection") as mock_conn,
+        patch(
+            "custom_components.sensorpush_local.coordinator.establish_connection"
+        ) as mock_conn,
     ):
 
         mock_client = AsyncMock()
@@ -149,15 +155,17 @@ async def test_model_detection_logic(hass, mock_coordinator):
 
     with (
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_ble_device_from_address"
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address"
         ) as mock_bt_lookup,
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_last_service_info",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_last_service_info",
             return_value=_mock_service_info(source="hci0", rssi=-60),
         ),
-        patch("custom_components.sensorpush_local.establish_connection") as mock_conn,
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_scanner_by_source",
+            "custom_components.sensorpush_local.coordinator.establish_connection"
+        ) as mock_conn,
+        patch(
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_scanner_by_source",
             return_value=mock_scanner,
         ),
     ):
@@ -198,14 +206,16 @@ async def test_bleak_error_exhausted_after_retries(hass, mock_coordinator, caplo
 
     with (
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_ble_device_from_address",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address",
             return_value=mock_ble,
         ),
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_last_service_info",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_last_service_info",
             return_value=_mock_service_info(),
         ),
-        patch("custom_components.sensorpush_local.establish_connection") as mock_conn,
+        patch(
+            "custom_components.sensorpush_local.coordinator.establish_connection"
+        ) as mock_conn,
         patch("asyncio.sleep") as mock_sleep,
     ):
 
@@ -234,18 +244,20 @@ async def test_bleak_error_triggers_retry(hass, mock_coordinator, caplog):
 
     with (
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_ble_device_from_address",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address",
             return_value=mock_ble,
         ),
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_last_service_info",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_last_service_info",
             return_value=_mock_service_info(),
         ),
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_scanner_by_source",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_scanner_by_source",
             return_value=mock_scanner,
         ),
-        patch("custom_components.sensorpush_local.establish_connection") as mock_conn,
+        patch(
+            "custom_components.sensorpush_local.coordinator.establish_connection"
+        ) as mock_conn,
         patch("asyncio.sleep") as mock_sleep,
     ):
 
@@ -276,16 +288,18 @@ async def test_source_and_rssi_fallback_when_service_info_none(hass, mock_coordi
 
     with (
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_ble_device_from_address",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address",
             return_value=mock_ble,
         ),
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_last_service_info",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_last_service_info",
             return_value=None,
         ),
-        patch("custom_components.sensorpush_local.establish_connection") as mock_conn,
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_scanner_by_source",
+            "custom_components.sensorpush_local.coordinator.establish_connection"
+        ) as mock_conn,
+        patch(
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_scanner_by_source",
             return_value=None,
         ),
     ):

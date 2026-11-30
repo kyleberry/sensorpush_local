@@ -4,10 +4,15 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.sensorpush_local import async_setup_entry, async_unload_entry
+from custom_components.sensorpush_local import (
+    async_setup,
+    async_setup_entry,
+    async_unload_entry,
+)
 from custom_components.sensorpush_local.const import DOMAIN
 
 from .const import MANUFACTURER
@@ -33,12 +38,14 @@ async def test_run_audit_service(hass, mock_coordinator):
         patch("homeassistant.config_entries.ConfigEntries.async_forward_entry_setups"),
     ):
 
+        await async_setup(hass, {})
         await async_setup_entry(hass, mock_entry)
         await hass.async_block_till_done(wait_background_tasks=True)
         mock_coordinator.async_refresh.assert_awaited_once()
         mock_coordinator.async_refresh.reset_mock()
 
-        # Verify service call triggers refresh
+        # The action looks up the loaded entry
+        mock_entry.mock_state(hass, ConfigEntryState.LOADED)
         await hass.services.async_call(DOMAIN, "run_audit", blocking=True)
         mock_coordinator.async_refresh.assert_called_once()
 
@@ -116,8 +123,21 @@ async def test_refresh_between_sensors_is_skipped(hass, mock_coordinator, sp_ent
 
 
 @pytest.mark.asyncio
+async def test_run_audit_without_loaded_entry(hass):
+    """The action is registered by async_setup and fails cleanly with no loaded entry."""
+    mock_entry = MockConfigEntry(domain=DOMAIN, entry_id="mock_id", data={})
+    mock_entry.add_to_hass(hass)
+
+    await async_setup(hass, {})
+    assert hass.services.has_service(DOMAIN, "run_audit")
+
+    with pytest.raises(ServiceValidationError, match="not loaded"):
+        await hass.services.async_call(DOMAIN, "run_audit", blocking=True)
+
+
+@pytest.mark.asyncio
 async def test_unload_entry(hass, mock_coordinator):
-    """Test that unloading removes the coordinator and service."""
+    """Unloading unloads the platforms; the action stays registered."""
     mock_entry = MockConfigEntry(domain=DOMAIN, entry_id="mock_id", data={})
     mock_entry.add_to_hass(hass)
     mock_entry.mock_state(hass, ConfigEntryState.SETUP_IN_PROGRESS)
@@ -135,14 +155,13 @@ async def test_unload_entry(hass, mock_coordinator):
         ),
     ):
 
+        await async_setup(hass, {})
         await async_setup_entry(hass, mock_entry)
         await hass.async_block_till_done(wait_background_tasks=True)
-        assert DOMAIN in hass.data
-        assert hass.services.has_service(DOMAIN, "run_audit")
+        assert mock_entry.runtime_data is mock_coordinator
 
-        await async_unload_entry(hass, mock_entry)
-        assert mock_entry.entry_id not in hass.data.get(DOMAIN, {})
-        assert not hass.services.has_service(DOMAIN, "run_audit")
+        assert await async_unload_entry(hass, mock_entry)
+        assert hass.services.has_service(DOMAIN, "run_audit")
 
 
 @pytest.mark.asyncio
@@ -175,7 +194,7 @@ async def test_initial_audit_scheduled_as_background_task(hass, mock_coordinator
 async def test_audit_device_not_found(hass, mock_coordinator, caplog):
     """Test that audit_device returns {} and logs when BLE device is not found."""
     with patch(
-        "custom_components.sensorpush_local.bluetooth.async_ble_device_from_address",
+        "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address",
         return_value=None,
     ):
         result = await mock_coordinator.audit_device(
@@ -194,11 +213,11 @@ async def test_audit_device_general_exception(hass, mock_coordinator, caplog):
 
     with (
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_ble_device_from_address",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address",
             return_value=mock_ble,
         ),
         patch(
-            "custom_components.sensorpush_local.establish_connection",
+            "custom_components.sensorpush_local.coordinator.establish_connection",
             side_effect=RuntimeError("proxy died"),
         ),
     ):

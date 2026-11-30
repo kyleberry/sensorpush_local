@@ -96,8 +96,8 @@ async def test_sensor_async_setup_entry_creates_entities(
     entry = MockConfigEntry(domain=DOMAIN, entry_id="mock_entry_id", data={})
     entry.add_to_hass(hass)
 
-    # Link coordinator into hass.data as the real setup would
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = mock_coordinator
+    # Link the coordinator to the entry as the real setup would
+    entry.runtime_data = mock_coordinator
 
     # Register two SensorPush devices in the device registry
     dev_reg = dr.async_get(hass)
@@ -128,7 +128,7 @@ async def test_new_device_auto_creates_entity(hass, mock_coordinator, sp_entry):
     """Test that a SensorPush device added after setup automatically gets an entity."""
     entry = MockConfigEntry(domain=DOMAIN, entry_id="mock_entry_id", data={})
     entry.add_to_hass(hass)
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = mock_coordinator
+    entry.runtime_data = mock_coordinator
 
     dev_reg = dr.async_get(hass)
     added = []
@@ -154,7 +154,7 @@ async def test_new_device_no_duplicate_entity(hass, mock_coordinator, sp_entry):
     """Test that a device whose entity already exists in the registry doesn't get a second entity."""
     entry = MockConfigEntry(domain=DOMAIN, entry_id="mock_entry_id", data={})
     entry.add_to_hass(hass)
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = mock_coordinator
+    entry.runtime_data = mock_coordinator
 
     dev_reg = dr.async_get(hass)
     device = dev_reg.async_get_or_create(
@@ -191,7 +191,7 @@ async def test_device_registry_listener_ignores_non_create_events(
     """Test that update/remove events on the device registry don't create entities."""
     entry = MockConfigEntry(domain=DOMAIN, entry_id="mock_entry_id", data={})
     entry.add_to_hass(hass)
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = mock_coordinator
+    entry.runtime_data = mock_coordinator
 
     added = []
     await async_setup_entry(hass, entry, added.extend)
@@ -211,7 +211,7 @@ async def test_device_registry_listener_ignores_non_sensorpush_devices(
     """Test that a new device not owned by the sensorpush integration is ignored."""
     entry = MockConfigEntry(domain=DOMAIN, entry_id="mock_entry_id", data={})
     entry.add_to_hass(hass)
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = mock_coordinator
+    entry.runtime_data = mock_coordinator
 
     dev_reg = dr.async_get(hass)
     added = []
@@ -237,7 +237,7 @@ async def test_device_registry_listener_ignores_device_without_bluetooth_identif
     """Test that a new SensorPush device without a bluetooth identifier is skipped."""
     entry = MockConfigEntry(domain=DOMAIN, entry_id="mock_entry_id", data={})
     entry.add_to_hass(hass)
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = mock_coordinator
+    entry.runtime_data = mock_coordinator
 
     dev_reg = dr.async_get(hass)
     added = []

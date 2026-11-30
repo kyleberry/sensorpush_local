@@ -6,16 +6,14 @@
 # integration stands and what's left for each tier, in core's format.
 rules:
   # Bronze
-  action-setup:
-    status: todo
-    comment: run_audit is registered in async_setup_entry and removed on unload; move it to async_setup.
+  action-setup: done
   appropriate-polling:
     status: done
     comment: No polling interval. One GATT audit a day at a configurable hour, since battery voltage changes slowly.
   brands: done
   common-modules:
-    status: todo
-    comment: SensorPushCoordinator lives in __init__.py; move it to coordinator.py.
+    status: done
+    comment: The coordinator is in coordinator.py. There's no entity.py, because the only platform has one entity class and no base entity.
   config-flow: done
   config-flow-test-coverage: done
   dependency-transparency: done
@@ -34,9 +32,7 @@ rules:
     comment: Entities subscribe to nothing beyond the coordinator. The device registry listener belongs to the platform and is removed through entry.async_on_unload.
   entity-unique-id: done
   has-entity-name: done
-  runtime-data:
-    status: todo
-    comment: The coordinator is stored in hass.data[DOMAIN]; move it to entry.runtime_data.
+  runtime-data: done
   test-before-configure:
     status: exempt
     comment: The config flow takes no input and connects to nothing. Sensors come from the core sensorpush integration.
@@ -111,7 +107,7 @@ rules:
     comment: The entity name comes from _attr_name, not a translation_key.
   exception-translations:
     status: todo
-    comment: run_audit's HomeAssistantError uses a hard-coded message.
+    comment: run_audit's HomeAssistantError and ServiceValidationError use hard-coded messages.
   icon-translations:
     status: exempt
     comment: The voltage device class supplies the icon.

@@ -43,7 +43,7 @@ def core_device(hass, sp_entry):
 async def _setup(hass, entry):
     # No BLE device is reachable, so the background audit exits immediately.
     with patch(
-        "custom_components.sensorpush_local.bluetooth.async_ble_device_from_address",
+        "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address",
         return_value=None,
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)

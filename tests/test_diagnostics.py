@@ -20,7 +20,7 @@ async def test_diagnostics_default_options(hass, mock_coordinator):
         domain=DOMAIN, entry_id="mock_entry_id", data={}, options={}
     )
     entry.add_to_hass(hass)
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = mock_coordinator
+    entry.runtime_data = mock_coordinator
     mock_coordinator.data = {}
 
     result = await async_get_config_entry_diagnostics(hass, entry)
@@ -42,7 +42,7 @@ async def test_diagnostics_with_options_and_data(hass, mock_coordinator):
         options={CONF_DAILY_AUDIT_HOUR: 6, CONF_MAX_RETRIES: 0},
     )
     entry.add_to_hass(hass)
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = mock_coordinator
+    entry.runtime_data = mock_coordinator
     mock_coordinator.data = {
         "AA:BB:CC:DD:EE:FF": {
             "voltage": 3.021,

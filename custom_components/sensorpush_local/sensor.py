@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_registry import async_get as async_get_entity_
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, SENSORPUSH_DOMAIN
+from .coordinator import SensorPushConfigEntry
 from .devices import async_get_source_devices, mac_from_identifiers
 
 _LOGGER = logging.getLogger(__name__)
@@ -21,9 +22,9 @@ def _unique_id(mac: str) -> str:
     return f"sp_{mac.replace(':', '').lower()}_volt_native"
 
 
-async def async_setup_entry(hass, entry, async_add_entities):
+async def async_setup_entry(hass, entry: SensorPushConfigEntry, async_add_entities):
     """Set up SensorPush entities from a config entry."""
-    coordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     ent_reg = async_get_entity_registry(hass)
 
     async_add_entities(

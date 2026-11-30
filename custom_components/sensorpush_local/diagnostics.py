@@ -1,4 +1,3 @@
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import (
@@ -6,15 +5,16 @@ from .const import (
     CONF_MAX_RETRIES,
     DEFAULT_DAILY_AUDIT_HOUR,
     DEFAULT_MAX_RETRIES,
-    DOMAIN,
 )
+from .coordinator import SensorPushConfigEntry
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: ConfigEntry
+    hass: HomeAssistant,  # pylint: disable=unused-argument
+    entry: SensorPushConfigEntry,
 ) -> dict:
     """Return diagnostics for a config entry."""
-    coordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
 
     return {
         "options": {

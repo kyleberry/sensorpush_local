@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.sensorpush_local import SensorPushCoordinator
 from custom_components.sensorpush_local.const import DOMAIN, SENSORPUSH_DOMAIN
+from custom_components.sensorpush_local.coordinator import SensorPushCoordinator
 
 
 @pytest.fixture(name="no_adapter_history")
@@ -58,7 +58,7 @@ async def mock_coordinator(hass):
     mock_entry.add_to_hass(hass)
 
     with patch(
-        "custom_components.sensorpush_local.bluetooth.async_ble_device_from_address"
+        "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address"
     ) as mock_bt:
         mock_device = MagicMock()
         mock_device.address = "AA:BB:CC:DD:EE:FF"

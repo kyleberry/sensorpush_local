@@ -34,21 +34,25 @@ async def test_unload_cancels_running_audit(hass, trigger):
     devices = [(MagicMock(name_by_user="Kitchen"), "AA:BB:CC:DD:EE:FF")]
     with (
         patch(
-            "custom_components.sensorpush_local.Store.async_load",
+            "custom_components.sensorpush_local.coordinator.Store.async_load",
             new_callable=AsyncMock,
             return_value=None,
         ),
         patch(
-            "custom_components.sensorpush_local.Store.async_save",
+            "custom_components.sensorpush_local.coordinator.Store.async_save",
             new_callable=AsyncMock,
         ),
-        patch("custom_components.sensorpush_local.async_get_source_devices") as sources,
         patch(
-            "custom_components.sensorpush_local.bluetooth.async_ble_device_from_address"
+            "custom_components.sensorpush_local.coordinator.async_get_source_devices"
+        ) as sources,
+        patch(
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address"
         ),
-        patch("custom_components.sensorpush_local.bluetooth.async_last_service_info"),
         patch(
-            "custom_components.sensorpush_local.establish_connection",
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_last_service_info"
+        ),
+        patch(
+            "custom_components.sensorpush_local.coordinator.establish_connection",
             side_effect=connect,
         ),
         patch(
@@ -58,7 +62,7 @@ async def test_unload_cancels_running_audit(hass, trigger):
     ):
         sources.return_value = devices if trigger == "initial" else []
         assert await hass.config_entries.async_setup(entry.entry_id)
-        coordinator = hass.data[DOMAIN][entry.entry_id]
+        coordinator = entry.runtime_data
         try:
             if trigger != "initial":
                 await hass.async_block_till_done(wait_background_tasks=True)
@@ -86,8 +90,7 @@ async def test_unload_cancels_running_audit(hass, trigger):
                     await service_task
             assert entry.state is ConfigEntryState.NOT_LOADED
             unsubscribe.assert_called_once_with()
-            assert entry.entry_id not in hass.data[DOMAIN]
-            assert not hass.services.has_service(DOMAIN, "run_audit")
+            assert not hasattr(entry, "runtime_data")
             assert audit_task.cancelled()
             assert not coordinator.is_audit_running()
             assert not coordinator.is_audit_locked()
@@ -105,18 +108,18 @@ async def test_unload_cancels_running_audit(hass, trigger):
 @pytest.mark.usefixtures("enable_custom_integrations")
 @pytest.mark.parametrize("unload_ok", [True, False])
 async def test_unload_cleanup_depends_on_platform_unload(hass, unload_ok):
-    """Unsubscribe and remove service/data only after successful platform unload."""
+    """Unsubscribe and drop runtime data only after successful platform unload."""
     entry = MockConfigEntry(domain=DOMAIN, data={})
     entry.add_to_hass(hass)
     unsubscribe = MagicMock()
     with (
         patch(
-            "custom_components.sensorpush_local.Store.async_load",
+            "custom_components.sensorpush_local.coordinator.Store.async_load",
             new_callable=AsyncMock,
             return_value=None,
         ),
         patch(
-            "custom_components.sensorpush_local.Store.async_save",
+            "custom_components.sensorpush_local.coordinator.Store.async_save",
             new_callable=AsyncMock,
         ),
         patch(
@@ -126,7 +129,7 @@ async def test_unload_cleanup_depends_on_platform_unload(hass, unload_ok):
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done(wait_background_tasks=True)
-        coordinator = hass.data[DOMAIN][entry.entry_id]
+        coordinator = entry.runtime_data
         with patch.object(
             hass.config_entries, "async_unload_platforms", return_value=unload_ok
         ):
@@ -137,11 +140,9 @@ async def test_unload_cleanup_depends_on_platform_unload(hass, unload_ok):
                 assert not await async_unload_entry(hass, entry)
         if unload_ok:
             unsubscribe.assert_called_once_with()
-            assert entry.entry_id not in hass.data[DOMAIN]
-            assert not hass.services.has_service(DOMAIN, "run_audit")
+            assert not hasattr(entry, "runtime_data")
         else:
             unsubscribe.assert_not_called()
-            assert hass.data[DOMAIN][entry.entry_id] is coordinator
-            assert hass.services.has_service(DOMAIN, "run_audit")
+            assert entry.runtime_data is coordinator
         if not unload_ok:
             assert await hass.config_entries.async_unload(entry.entry_id)
