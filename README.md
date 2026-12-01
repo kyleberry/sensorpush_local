@@ -2,7 +2,7 @@
 
 <!-- ha-marketplace:exclude-start -->
 [![Marketplace: custom repository](https://img.shields.io/badge/Marketplace-Custom-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
-![Version](https://img.shields.io/badge/version-1.1.0b1-blue.svg)
+![Version](https://img.shields.io/badge/version-1.1.0b2-blue.svg)
 <!-- ha-marketplace:exclude-end -->
 
 Battery voltage for your SensorPush sensors in Home Assistant, read straight from each sensor over Bluetooth. No SensorPush cloud account, no gateway, and nothing leaves your network.
