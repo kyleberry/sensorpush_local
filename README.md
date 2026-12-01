@@ -165,7 +165,7 @@ actions:
 
 ## 🔎 Readings stale (HT1 only)
 
-Each HT1 also gets a **Readings stale** problem entity (diagnostic). It's on while the sensor still advertises but its readings haven't changed for 30 minutes, which is what a reset clock looks like. It appears once an audit has identified the sensor as an HT1, and it's unavailable until Bluetooth has heard the sensor since Home Assistant started. Its `last_reading_change` attribute is when the advertised readings last changed. In a very stable spot, real readings can occasionally stay the same for 30 minutes, which turns it on until the next change.
+Each HT1 also gets a **Readings stale** problem entity (diagnostic). It's on while the sensor still advertises but its readings haven't changed for 30 minutes, which is what a reset clock looks like. It appears once an audit has identified the sensor as an HT1, and it's unavailable until Bluetooth has heard the sensor since Home Assistant started. While it's on, its `last_reading_change` attribute says when the advertised readings last changed. In a very stable spot, real readings can occasionally stay the same for 30 minutes, which turns it on until the next change.
 
 ## 📊 Attributes
 

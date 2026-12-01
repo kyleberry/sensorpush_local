@@ -41,7 +41,6 @@ class _Track:
 
     manufacturer_data: dict[int, bytes]
     changed_at: datetime
-    fix_attempted_at: datetime | None = None
 
 
 class StaleWatcher:
@@ -51,6 +50,9 @@ class StaleWatcher:
         """Initialize the watcher."""
         self._coordinator = coordinator
         self._tracks: dict[str, _Track] = {}
+        # Kept apart from _tracks, so a sensor that drops out of Bluetooth's
+        # history and comes back doesn't skip its cooldown.
+        self._fix_attempts: dict[str, datetime] = {}
         # MACs whose readings are stale right now
         self.stale: set[str] = set()
 
@@ -66,12 +68,16 @@ class StaleWatcher:
     @callback
     def async_note_fix_attempt(self, mac: str) -> None:
         """Start the cooldown for a sensor that's just been checked."""
-        if track := self._tracks.get(mac):
-            track.fix_attempted_at = dt_util.utcnow()
+        self._fix_attempts[mac] = dt_util.utcnow()
 
     @callback
     def async_check(self) -> list[tuple[str, str]]:
-        """Update each HT1's state; return (mac, name) for sensors to fix."""
+        """Update each HT1's state; return (mac, name) for sensors to fix.
+
+        Listeners are notified when a sensor starts or stops being tracked
+        (its entity's availability) or goes stale or recovers, not on every
+        reading change, so entities don't write a state every check.
+        """
         now = dt_util.utcnow()
         data = self._coordinator.data or {}
         to_fix: list[tuple[str, str]] = []
@@ -88,21 +94,18 @@ class StaleWatcher:
             )
             if service_info is None:
                 # Not heard recently: out of range or dead, not frozen.
-                self._tracks.pop(mac, None)
-                if mac in self.stale:
-                    self.stale.discard(mac)
+                if self._tracks.pop(mac, None) is not None:
                     changed = True
+                self.stale.discard(mac)
                 continue
 
             track = self._tracks.get(mac)
             if track is None or service_info.manufacturer_data != (
                 track.manufacturer_data
             ):
-                self._tracks[mac] = _Track(
-                    dict(service_info.manufacturer_data),
-                    now,
-                    track.fix_attempted_at if track else None,
-                )
+                self._tracks[mac] = _Track(dict(service_info.manufacturer_data), now)
+                if track is None:
+                    changed = True
                 if mac in self.stale:
                     self.stale.discard(mac)
                     changed = True
@@ -121,10 +124,8 @@ class StaleWatcher:
                     mac,
                     track.changed_at.isoformat(),
                 )
-            if (
-                track.fix_attempted_at is None
-                or now - track.fix_attempted_at >= FIX_COOLDOWN
-            ):
+            attempted = self._fix_attempts.get(mac)
+            if attempted is None or now - attempted >= FIX_COOLDOWN:
                 to_fix.append((mac, name))
 
         if changed:

@@ -72,7 +72,7 @@ async def test_unchanged_readings_go_stale_and_recover(mock_coordinator):
 
     assert _check(mock_coordinator, frozen, start + STALE_AFTER) == [(HT1, "Nursery")]
     assert HT1 in watcher.stale
-    listener.assert_called_once()
+    assert listener.call_count == 2  # first heard, then stale
 
     # A new reading (a new manufacturer ID) clears it
     resumed = _info({0x1234: b"\x01", 0x5678: b"\x02"})
@@ -80,7 +80,7 @@ async def test_unchanged_readings_go_stale_and_recover(mock_coordinator):
     assert not _check(mock_coordinator, resumed, later)
     assert HT1 not in watcher.stale
     assert watcher.last_change(HT1) == later
-    assert listener.call_count == 2
+    assert listener.call_count == 3
 
 
 @pytest.mark.usefixtures("devices")
@@ -133,7 +133,7 @@ async def test_fix_stale_audits_and_stores(mock_coordinator):
     assert mock_coordinator.data[HT1]["clock_set_at"] == "2026-11-30T21:55:59"
     assert mock_coordinator.data[HTW]["voltage"] == 3.0
     mock_coordinator._store.async_save.assert_awaited_once()
-    assert mock_coordinator.stale_watcher._tracks[HT1].fix_attempted_at is not None
+    assert HT1 in mock_coordinator.stale_watcher._fix_attempts
 
 
 @pytest.mark.usefixtures("devices")
@@ -179,6 +179,7 @@ async def test_binary_sensor_entities(hass, mock_coordinator, sp_entry):
     _check(mock_coordinator, frozen, start)
     assert sensor.available is True
     assert sensor.is_on is False
+    assert not sensor.extra_state_attributes
     _check(mock_coordinator, frozen, start + STALE_AFTER)
     assert sensor.is_on is True
     assert sensor.extra_state_attributes == {"last_reading_change": start.isoformat()}
@@ -238,3 +239,37 @@ async def test_binary_sensor_removed_with_device(hass, mock_coordinator, sp_entr
     # ...and the next coordinator update does
     mock_coordinator.async_set_updated_data(dict(mock_coordinator.data))
     assert [e._mac for e in added] == [HT1, HT1]
+
+
+@pytest.mark.usefixtures("devices")
+async def test_cooldown_survives_dropping_out(mock_coordinator):
+    """A sensor that leaves Bluetooth's history and returns keeps its cooldown."""
+    watcher = mock_coordinator.stale_watcher
+    start = dt_util.utcnow()
+    frozen = _info({1: b"\x01"})
+    _check(mock_coordinator, frozen, start)
+    with patch(UTCNOW, return_value=start + STALE_AFTER):
+        watcher.async_note_fix_attempt(HT1)
+
+    back = start + STALE_AFTER + timedelta(minutes=5)
+    _check(mock_coordinator, None, back)
+    _check(mock_coordinator, frozen, back)
+    assert not _check(mock_coordinator, frozen, back + STALE_AFTER)
+    assert HT1 in watcher.stale
+
+
+@pytest.mark.usefixtures("devices")
+async def test_listeners_follow_tracking(mock_coordinator):
+    """Listeners hear when tracking starts or stops, not on each reading change."""
+    listener = MagicMock()
+    mock_coordinator.async_add_listener(listener)
+    start = dt_util.utcnow()
+
+    _check(mock_coordinator, _info({1: b"\x01"}), start)
+    assert listener.call_count == 1  # first heard: entity becomes available
+    _check(mock_coordinator, _info({1: b"\x01", 2: b"\x02"}), start)
+    assert listener.call_count == 1  # a new reading alone doesn't notify
+    _check(mock_coordinator, None, start)
+    assert listener.call_count == 2  # out of range: entity unavailable
+    _check(mock_coordinator, None, start)
+    assert listener.call_count == 2

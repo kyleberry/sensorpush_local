@@ -93,6 +93,12 @@ class SensorPushStaleSensor(
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return when the advertised readings last changed."""
+        """While stale, return when the advertised readings last changed.
+
+        Only while stale: the value doesn't move then, while a working sensor's
+        would change every check and write a new state each time.
+        """
         changed = self.coordinator.stale_watcher.last_change(self._mac)
-        return {"last_reading_change": changed.isoformat() if changed else None}
+        if not self.is_on or changed is None:
+            return {}
+        return {"last_reading_change": changed.isoformat()}
