@@ -44,6 +44,7 @@ async def async_get_config_entry_diagnostics(
                 "clock_offset": data.get("clock_offset"),
                 "clock_set_at": data.get("clock_set_at"),
                 "unavailable": mac in coordinator.unavailable,
+                "readings_stale": mac in coordinator.stale_watcher.stale,
             }
             for mac, data in (coordinator.data or {}).items()
         },

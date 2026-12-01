@@ -9,7 +9,10 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.event import (
+    async_track_time_change,
+    async_track_time_interval,
+)
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.typing import ConfigType
 
@@ -20,11 +23,12 @@ from .coordinator import (
     SensorPushCoordinator,
 )
 from .devices import async_remove_duplicate_devices
+from .stale import CHECK_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 SERVICE_RUN_AUDIT = "run_audit"
 
 
@@ -114,6 +118,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: SensorPushConfigEntry) -
             hass, _handle_daily_audit, hour=int(daily_hour), minute=0, second=0
         )
     )
+
+    # Watch HT1 advertisements for readings that stopped (SENS-35) and set
+    # the clock of any that did, instead of waiting for the daily audit.
+    @callback
+    def _check_stale(_now: datetime) -> None:
+        to_fix = coordinator.stale_watcher.async_check()
+        if to_fix and not coordinator.is_audit_running():
+            entry.async_create_background_task(
+                hass,
+                coordinator.async_fix_stale(to_fix),
+                "sensorpush_local_stale_fix",
+            )
+
+    entry.async_on_unload(async_track_time_interval(hass, _check_stale, CHECK_INTERVAL))
 
     # Reload the entry when options change so the new schedule/retry values take effect.
     entry.async_on_unload(entry.add_update_listener(_async_reload_entry))

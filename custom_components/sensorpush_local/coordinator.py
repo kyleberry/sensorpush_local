@@ -28,6 +28,7 @@ from .const import (
     SENSORPUSH_DOMAIN,
 )
 from .devices import async_get_source_devices
+from .stale import StaleWatcher
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,6 +74,7 @@ class SensorPushCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # the next successful audit; coordinator.data keeps the last good
         # reading for diagnostics. Not persisted: the startup audit decides.
         self.unavailable: set[str] = set()
+        self.stale_watcher = StaleWatcher(self)
 
     def is_audit_locked(self) -> bool:
         """Check if the shared lock is currently held."""
@@ -112,24 +114,8 @@ class SensorPushCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
                 # Perform the GATT audit
                 result = await self.audit_device(mac, name)
-
-                if result:
-                    # Keep when the clock was last set across later audits
-                    if "clock_set_at" not in result and (
-                        prev_set := new_data.get(mac, {}).get("clock_set_at")
-                    ):
-                        result["clock_set_at"] = prev_set
-                    new_data[mac] = result
+                if self._apply_result(new_data, mac, name, result):
                     updated += 1
-                    if mac in self.unavailable:
-                        self.unavailable.discard(mac)
-                        _LOGGER.info("%s (%s) is available again", name, mac)
-                elif mac not in self.unavailable:
-                    # Logged once; the next line is the recovery above.
-                    self.unavailable.add(mac)
-                    _LOGGER.info(
-                        "%s (%s) is unavailable: its battery audit failed", name, mac
-                    )
 
             _LOGGER.info(
                 "SensorPush Local audit complete — %d/%d device(s) updated",
@@ -138,6 +124,46 @@ class SensorPushCoordinator(DataUpdateCoordinator[CoordinatorData]):
             )
             await self._store.async_save(new_data)
             return new_data
+
+    def _apply_result(
+        self, new_data: CoordinatorData, mac: str, name: str, result: AuditData
+    ) -> bool:
+        """Store one audit's result in new_data and track availability."""
+        if not result:
+            if mac not in self.unavailable:
+                # Logged once; the next line is the recovery below.
+                self.unavailable.add(mac)
+                _LOGGER.info(
+                    "%s (%s) is unavailable: its battery audit failed", name, mac
+                )
+            return False
+        # Keep when the clock was last set across later audits
+        if "clock_set_at" not in result and (
+            prev_set := new_data.get(mac, {}).get("clock_set_at")
+        ):
+            result["clock_set_at"] = prev_set
+        new_data[mac] = result
+        if mac in self.unavailable:
+            self.unavailable.discard(mac)
+            _LOGGER.info("%s (%s) is available again", name, mac)
+        return True
+
+    async def async_fix_stale(self, sensors: list[tuple[str, str]]) -> None:
+        """Audit HT1s whose readings went stale, which sets a reset clock.
+
+        Skipped while an audit pass runs, since that pass checks every clock
+        anyway; the watcher asks again at its next check.
+        """
+        if self.is_audit_running() or self.lock.locked():
+            return
+        async with self._audit_lock:
+            new_data = dict(self.data or {})
+            for mac, name in sensors:
+                self.stale_watcher.async_note_fix_attempt(mac)
+                result = await self.audit_device(mac, name)
+                self._apply_result(new_data, mac, name, result)
+            await self._store.async_save(new_data)
+            self.async_set_updated_data(new_data)
 
     @callback
     def _async_update_issues(self) -> None:

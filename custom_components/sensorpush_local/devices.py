@@ -7,15 +7,17 @@ itself.
 """
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.device_registry import EVENT_DEVICE_REGISTRY_UPDATED
 from homeassistant.helpers.helper_integration import async_remove_helper_devices
 
-from .const import SENSORPUSH_DOMAIN
+from .const import DOMAIN, SENSORPUSH_DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,6 +40,78 @@ def async_get_source_devices(hass: HomeAssistant) -> list[tuple[dr.DeviceEntry, 
             if mac := mac_from_identifiers(device.identifiers):
                 devices.append((device, mac))
     return devices
+
+
+@callback
+def async_track_source_devices(
+    hass: HomeAssistant,
+    platform: str,
+    unique_id: Callable[[str], str],
+    *,
+    on_create: Callable[[dr.DeviceEntry, str], None] | None = None,
+    on_remove: Callable[[str], None] | None = None,
+) -> CALLBACK_TYPE:
+    """Follow core SensorPush devices being added and removed.
+
+    on_create gets (device, mac) for a new device owned by a sensorpush entry
+    whose entity doesn't exist yet. When a device is removed, this platform's
+    entity for that MAC is removed once no core SensorPush device has it, and
+    on_remove gets the MAC.
+    Returns the unsubscribe callback; pass it to entry.async_on_unload.
+    """
+    ent_reg = er.async_get(hass)
+
+    @callback
+    def _handle_device_added(device_id: str) -> None:
+        if on_create is None:
+            return
+        # (device, None) when the device isn't owned by a sensorpush entry
+        device, sp_entry = dr.async_get_device_and_config_entry_for_domain(
+            hass, device_id, domain=SENSORPUSH_DOMAIN, include_child_devices=False
+        )
+        if device is None or sp_entry is None:
+            return
+        mac = mac_from_identifiers(device.identifiers)
+        if not mac:
+            return
+        if ent_reg.async_get_entity_id(platform, DOMAIN, unique_id(mac)):
+            return
+        on_create(device, mac)
+
+    @callback
+    def _handle_device_removed(device_dict: dict[str, Any]) -> None:
+        mac = mac_from_identifiers(tuple(i) for i in device_dict.get("identifiers", ()))
+        if not mac:
+            return
+        # Only drop our entity once no core SensorPush device has this MAC
+        if any(m == mac for _d, m in async_get_source_devices(hass)):
+            return
+        # Defer: HA is still dispatching the entity registry update that
+        # detaches our entity from the removed device, and removing the entity
+        # mid-dispatch makes that update fail.
+        hass.loop.call_soon(_remove_entity, mac)
+
+    @callback
+    def _remove_entity(mac: str) -> None:
+        if entity_id := ent_reg.async_get_entity_id(platform, DOMAIN, unique_id(mac)):
+            _LOGGER.info("SensorPush device %s removed; removing %s", mac, entity_id)
+            ent_reg.async_remove(entity_id)
+        if on_remove is not None:
+            on_remove(mac)
+
+    @callback
+    def _handle_device_registry_update(
+        event: Event[dr.EventDeviceRegistryUpdatedData],
+    ) -> None:
+        data = event.data
+        if data["action"] == "create":
+            _handle_device_added(data["device_id"])
+        elif data["action"] == "remove":
+            _handle_device_removed(data["device"])
+
+    return hass.bus.async_listen(
+        EVENT_DEVICE_REGISTRY_UPDATED, _handle_device_registry_update
+    )
 
 
 @callback

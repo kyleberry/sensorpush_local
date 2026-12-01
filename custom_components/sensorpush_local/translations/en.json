@@ -37,6 +37,11 @@
       "battery_voltage": {
         "name": "Battery voltage"
       }
+    },
+    "binary_sensor": {
+      "readings_stale": {
+        "name": "Readings stale"
+      }
     }
   },
   "exceptions": {

@@ -150,7 +150,7 @@ actions:
 * **Audits take a while.** Sensors are read one at a time, and each connection can take 10–45 seconds. A sensor that can't be reached can take a few minutes to give up on, because each attempt retries the connection several times. Scheduled and startup audits run in the background, so Home Assistant's startup doesn't wait on them.
 * **Needs connectable Bluetooth.** A passive-only proxy or adapter can see a sensor's broadcasts but can't connect to it. A proxy also has a limited number of connection slots, which other integrations may be using.
 * **HT1 voltage freezes when the battery is low.** Once an HT1 sets `battery_flag`, its voltage reading stops updating until the battery is reseated or replaced.
-* **A reset HT1's temperature and humidity can stay frozen for up to a day.** After a power loss (a battery swap, or a brownout on a weak battery) an HT1's clock resets, and it stops sending readings until something sets the clock. The core SensorPush integration keeps showing the last values. SensorPush gateways and the app used to set the clock; without them, the daily audit now sets it. Run `sensorpush_local.run_audit` after swapping a battery to set it straight away.
+* **A reset HT1's temperature and humidity freeze for about half an hour.** After a power loss (a battery swap, or a brownout on a weak battery) an HT1's clock resets, and it stops sending readings until something sets the clock. The core SensorPush integration keeps showing the last values. SensorPush gateways and the app used to set the clock; without them, this integration does. It notices readings that haven't changed for 30 minutes while the sensor still advertises, turns on the sensor's **Readings stale** entity and connects to set the clock (at most once every 6 hours per sensor). The daily audit checks every HT1's clock too. Run `sensorpush_local.run_audit` after swapping a battery to set it straight away.
 * **`temp_at_read` isn't calibrated.** It's the raw value the sensor sends with its battery reading, not a temperature in °C.
 * **Volts, not percent.** There's no reliable voltage-to-percent curve for these batteries, so the integration doesn't guess.
 * **Depends on the core SensorPush integration.** It only audits devices that integration owns.
@@ -159,9 +159,13 @@ actions:
 
 * **A sensor is unavailable.** Its last audit failed. Turn on debug logging for `custom_components.sensorpush_local` (or run the `logger.set_level` action with `custom_components.sensorpush_local: debug`), run `sensorpush_local.run_audit`, and check the log for that sensor. "No backend with an available connection slot" means no connectable proxy is in range, or its slots are busy: move a proxy closer or add one. "Not found by any proxies" means no adapter has heard the sensor recently; check its battery.
 * **An HT1 shows an old voltage that never changes.** Check `battery_flag`. If it's `true`, the sensor has frozen its reading; replace or reseat the battery.
-* **An HT1's temperature and humidity stopped changing.** Its clock has probably reset (see Known limitations). Run `sensorpush_local.run_audit`; the log shows a warning for each sensor whose clock it set, and readings come back within seconds.
+* **An HT1's temperature and humidity stopped changing.** Its clock has probably reset (see Known limitations), and its **Readings stale** entity should be on. The integration sets the clock itself; to do it now, run `sensorpush_local.run_audit`. The log shows a warning for each sensor whose clock it set, and readings come back within seconds. If Readings stale stays on after that, the clock wasn't the problem: check the battery.
 * **The voltage looks impossible.** Download diagnostics and compare the reading with `raw_value` and `model_type`, then open an issue with both. A wrong model detection or an unknown battery format would show up there.
 * **Audits never seem to run.** Check that the core SensorPush integration is set up and shows your sensors, and that the daily audit hour in the options is what you expect.
+
+## 🔎 Readings stale (HT1 only)
+
+Each HT1 also gets a **Readings stale** problem entity (diagnostic). It's on while the sensor still advertises but its readings haven't changed for 30 minutes, which is what a reset clock looks like. It appears once an audit has identified the sensor as an HT1, and it's unavailable until Bluetooth has heard the sensor since Home Assistant started. Its `last_reading_change` attribute is when the advertised readings last changed. In a very stable spot, real readings can occasionally stay the same for 30 minutes, which turns it on until the next change.
 
 ## 📊 Attributes
 

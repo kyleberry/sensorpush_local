@@ -1,6 +1,6 @@
 # pylint: disable=unused-argument,protected-access
 import asyncio
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
@@ -417,6 +417,47 @@ async def test_daily_audit_callback_triggers_refresh(hass, mock_coordinator):
     await hass.async_block_till_done()
 
     mock_coordinator.async_refresh.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("audit_running", [False, True])
+async def test_stale_check_starts_clock_fix(hass, mock_coordinator, audit_running):
+    """The 5-minute stale check starts a fix for stale HT1s, unless an audit runs."""
+    mock_entry = MockConfigEntry(domain=DOMAIN, entry_id="mock_id", data={})
+    mock_entry.add_to_hass(hass)
+    mock_entry.mock_state(hass, ConfigEntryState.SETUP_IN_PROGRESS)
+    mock_coordinator.config_entry = mock_entry
+    to_fix = [("AA:BB:CC:DD:EE:FF", "Nursery")]
+    mock_coordinator.stale_watcher.async_check = MagicMock(return_value=to_fix)
+    mock_coordinator.async_fix_stale = AsyncMock()
+    captured = []
+
+    with (
+        patch(
+            "custom_components.sensorpush_local.SensorPushCoordinator",
+            return_value=mock_coordinator,
+        ),
+        patch("homeassistant.config_entries.ConfigEntries.async_forward_entry_setups"),
+        patch(
+            "custom_components.sensorpush_local.async_track_time_change",
+            return_value=lambda: None,
+        ),
+        patch(
+            "custom_components.sensorpush_local.async_track_time_interval",
+            side_effect=lambda _hass, cb, _interval: captured.append(cb)
+            or (lambda: None),
+        ),
+        patch.object(mock_coordinator, "is_audit_running", return_value=audit_running),
+    ):
+        await async_setup_entry(hass, mock_entry)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        captured[0](None)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    if audit_running:
+        mock_coordinator.async_fix_stale.assert_not_awaited()
+    else:
+        mock_coordinator.async_fix_stale.assert_awaited_once_with(to_fix)
 
 
 @pytest.mark.asyncio

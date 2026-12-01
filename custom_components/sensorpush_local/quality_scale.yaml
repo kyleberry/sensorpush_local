@@ -13,7 +13,7 @@ rules:
   brands: done
   common-modules:
     status: done
-    comment: The coordinator is in coordinator.py. There's no entity.py, because the only platform has one entity class and no base entity.
+    comment: The coordinator is in coordinator.py. There's no entity.py, because the two entity classes share only CoordinatorEntity and the device link.
   config-flow: done
   config-flow-test-coverage: done
   dependency-transparency: done
@@ -85,12 +85,12 @@ rules:
   entity-device-class: done
   entity-disabled-by-default:
     status: exempt
-    comment: The integration has one entity per sensor, and it's the reason to install it.
+    comment: The battery voltage sensor is the reason to install it, and the HT1 readings-stale sensor is the only signal that a reset HT1's core readings are frozen.
   entity-translations: done
   exception-translations: done
   icon-translations:
     status: exempt
-    comment: The voltage device class supplies the icon.
+    comment: The voltage and problem device classes supply the icons.
   reconfiguration-flow:
     status: exempt
     comment: The config entry holds no data. Every setting is in the options flow.
