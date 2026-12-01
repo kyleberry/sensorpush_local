@@ -291,6 +291,33 @@ async def test_update_data_stores_successful_audit_result(
 
 
 @pytest.mark.asyncio
+async def test_update_data_keeps_clock_set_at(hass, mock_coordinator, sp_entry):
+    """clock_set_at survives later audits that didn't need to set the clock."""
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=sp_entry.entry_id,
+        identifiers={("bluetooth", "AA:BB:CC:DD:EE:FF")},
+        manufacturer=MANUFACTURER,
+        name="Test Sensor",
+    )
+    mock_coordinator.data = {
+        "AA:BB:CC:DD:EE:FF": {"voltage": 2.9, "clock_set_at": "2026-11-30T21:55:59"}
+    }
+
+    with patch.object(
+        mock_coordinator,
+        "audit_device",
+        return_value={"voltage": 2.91, "clock_offset": -20},
+    ):
+        result = await mock_coordinator._async_update_data()
+
+    assert result["AA:BB:CC:DD:EE:FF"] == {
+        "voltage": 2.91,
+        "clock_offset": -20,
+        "clock_set_at": "2026-11-30T21:55:59",
+    }
+
+
+@pytest.mark.asyncio
 async def test_persisted_data_loaded_on_startup(hass, mock_coordinator):
     """Test that async_load_persisted_data seeds coordinator.data from storage."""
     stored = {"AA:BB:CC:DD:EE:FF": {"voltage": 3.0, "rssi": -55, "source": "hci0"}}

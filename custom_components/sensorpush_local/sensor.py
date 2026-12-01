@@ -146,6 +146,8 @@ class SensorPushVoltageSensor(CoordinatorEntity[SensorPushCoordinator], SensorEn
             "battery_flag": device_data.get("battery_flag", False),
             "temp_at_read": device_data.get("temp_at_read"),
             "last_audit": device_data.get("timestamp"),
+            "clock_offset": device_data.get("clock_offset"),
+            "clock_set_at": device_data.get("clock_set_at"),
             "model_type": (
                 "Legacy (HT1)"
                 if device_data.get("is_legacy")

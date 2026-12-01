@@ -1,11 +1,20 @@
 # pylint: disable=unused-argument
 import asyncio
+import struct
+import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from bleak import BleakError
 
 from .const import MOCK_BATT_860MV, MOCK_BATT_MALFORMED, MOCK_MODEL_HT1, MOCK_MODEL_HTW
+
+CHAR_CLOCK = "EF090008-11D6-42BA-93B8-9DD7EC090AA9"
+
+
+def _clock(offset=0):
+    """Return an HT1 clock payload ``offset`` seconds from now."""
+    return struct.pack("<I", int(time.time()) + offset)
 
 
 def _mock_service_info(source="hci0", rssi=-60):
@@ -176,7 +185,11 @@ async def test_model_detection_logic(hass, mock_coordinator):
         # --- CASE 1: HT1 (Legacy/4-byte) ---
         mac_ht1 = "AA:11"
         mock_bt_lookup.return_value = create_mock_ble(mac_ht1)
-        mock_client.read_gatt_char.side_effect = [MOCK_MODEL_HT1, MOCK_BATT_860MV]
+        mock_client.read_gatt_char.side_effect = [
+            MOCK_MODEL_HT1,
+            MOCK_BATT_860MV,
+            _clock(),
+        ]
 
         res_ht1 = await coordinator.audit_device(mac_ht1, "HT1 Sensor")
 
@@ -345,7 +358,7 @@ async def test_ht1_battery_flag_bit_is_masked(
         ) as mock_conn,
     ):
         mock_client = AsyncMock()
-        mock_client.read_gatt_char.side_effect = [model, payload]
+        mock_client.read_gatt_char.side_effect = [model, payload, _clock()]
         mock_conn.return_value.__aenter__.return_value = mock_client
 
         result = await mock_coordinator.audit_device("AA:BB:CC:DD:EE:FF", "Sensor")
@@ -354,3 +367,92 @@ async def test_ht1_battery_flag_bit_is_masked(
     assert result["battery_flag"] is flag
     # raw_v keeps the value as read, flag bit included, for troubleshooting
     assert result["raw_v"] == int.from_bytes(payload[:2], "little")
+
+
+async def _audit_with_reads(coordinator, reads):
+    """Run audit_device against a client returning ``reads`` in order."""
+    mock_ble = MagicMock()
+    mock_ble.address = "AA:BB:CC:DD:EE:FF"
+    with (
+        patch(
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address",
+            return_value=mock_ble,
+        ),
+        patch(
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_last_service_info",
+            return_value=_mock_service_info(),
+        ),
+        patch(
+            "custom_components.sensorpush_local.coordinator.establish_connection"
+        ) as mock_conn,
+    ):
+        mock_client = AsyncMock()
+        mock_client.read_gatt_char.side_effect = reads
+        mock_conn.return_value.__aenter__.return_value = mock_client
+        result = await coordinator.audit_device("AA:BB:CC:DD:EE:FF", "Nursery")
+    return result, mock_client
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("clock", "message"),
+    [
+        (b"\x00\x00\x00\x00", "reset (0)"),
+        (_clock(-3600), "off by"),
+    ],
+)
+async def test_ht1_clock_reset_is_set(mock_coordinator, caplog, clock, message):
+    """A reset or wrong HT1 clock is written with the current time (SENS-35)."""
+    before = int(time.time())
+    result, client = await _audit_with_reads(
+        mock_coordinator, [MOCK_MODEL_HT1, MOCK_BATT_860MV, clock]
+    )
+
+    client.write_gatt_char.assert_awaited_once()
+    char, payload = client.write_gatt_char.await_args.args
+    assert char == CHAR_CLOCK
+    assert client.write_gatt_char.await_args.kwargs == {"response": True}
+    assert before <= struct.unpack("<I", payload)[0] <= int(time.time())
+    assert result["voltage"] == 3.0
+    assert result["clock_offset"] < -300
+    assert result["clock_set_at"]
+    assert message in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_ht1_clock_in_tolerance_is_left_alone(mock_coordinator):
+    """A clock within a few minutes isn't written; healthy HT1s lag by up to a sample."""
+    result, client = await _audit_with_reads(
+        mock_coordinator, [MOCK_MODEL_HT1, MOCK_BATT_860MV, _clock(-30)]
+    )
+
+    client.write_gatt_char.assert_not_awaited()
+    assert -35 <= result["clock_offset"] <= -29
+    assert "clock_set_at" not in result
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "clock_read", [BleakError("disconnected"), asyncio.TimeoutError, b"\x00\x00"]
+)
+async def test_ht1_clock_failure_keeps_battery_reading(mock_coordinator, clock_read):
+    """A failed or odd clock read doesn't fail the battery audit."""
+    result, client = await _audit_with_reads(
+        mock_coordinator, [MOCK_MODEL_HT1, MOCK_BATT_860MV, clock_read]
+    )
+
+    client.write_gatt_char.assert_not_awaited()
+    assert result["voltage"] == 3.0
+    assert "clock_offset" not in result
+
+
+@pytest.mark.asyncio
+async def test_htw_clock_not_read(mock_coordinator):
+    """Only HT1s get the clock check; HT.w's GATT layout isn't verified."""
+    result, client = await _audit_with_reads(
+        mock_coordinator, [MOCK_MODEL_HTW, MOCK_BATT_860MV]
+    )
+
+    assert client.read_gatt_char.await_count == 2
+    client.write_gatt_char.assert_not_awaited()
+    assert "clock_offset" not in result

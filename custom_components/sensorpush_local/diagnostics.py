@@ -41,6 +41,8 @@ async def async_get_config_entry_diagnostics(
                 ),
                 "battery_flag": data.get("battery_flag", False),
                 "last_audit": data.get("timestamp"),
+                "clock_offset": data.get("clock_offset"),
+                "clock_set_at": data.get("clock_set_at"),
                 "unavailable": mac in coordinator.unavailable,
             }
             for mac, data in (coordinator.data or {}).items()

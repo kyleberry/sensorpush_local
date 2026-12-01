@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CHAR_BATTERY,
+    CHAR_CLOCK,
     CHAR_MODEL,
     CONF_MAX_RETRIES,
     DEFAULT_MAX_RETRIES,
@@ -32,6 +33,9 @@ _LOGGER = logging.getLogger(__name__)
 
 _RETRY_DELAY_SECS = 10  # seconds between retry attempts
 _HT1_FLAG_BIT = 0x8000  # HT1 battery flag, not part of the reading
+# Set an HT1's clock when it's this far off. Healthy sensors read 16-36 s
+# behind, since the value tracks the latest sample (every 60 s).
+_CLOCK_TOLERANCE_SECS = 300
 ISSUE_SENSORPUSH_NOT_SET_UP = "sensorpush_not_set_up"
 _STORAGE_KEY = f"{DOMAIN}.data"
 _STORAGE_VERSION = 1
@@ -110,6 +114,11 @@ class SensorPushCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 result = await self.audit_device(mac, name)
 
                 if result:
+                    # Keep when the clock was last set across later audits
+                    if "clock_set_at" not in result and (
+                        prev_set := new_data.get(mac, {}).get("clock_set_at")
+                    ):
+                        result["clock_set_at"] = prev_set
                     new_data[mac] = result
                     updated += 1
                     if mac in self.unavailable:
@@ -289,6 +298,49 @@ class SensorPushCoordinator(DataUpdateCoordinator[CoordinatorData]):
             "battery_flag": battery_flag,
             "source": source_name,
             "timestamp": dt_util.utcnow().isoformat(),
+            **(await self._sync_clock(client, name) if is_legacy else {}),
+        }
+
+    async def _sync_clock(self, client: BleakClient, name: str) -> dict[str, Any]:
+        """Read an HT1's clock and set it when it's reset or off (SENS-35).
+
+        After a power loss (battery swap, or a brownout on a weak cell) the
+        clock reads 0, and the sensor keeps advertising without its readings,
+        so the core sensorpush entities keep their last values. SensorPush
+        gateways and the app used to set it; this does the same. A failure
+        here doesn't fail the battery audit.
+        """
+        try:
+            raw = await asyncio.wait_for(client.read_gatt_char(CHAR_CLOCK), 10.0)
+            if len(raw) != 4:
+                _LOGGER.debug(
+                    "Unexpected clock payload from %s: %d bytes", name, len(raw)
+                )
+                return {}
+            sensor_clock: int = struct.unpack("<I", raw)[0]
+            now = int(dt_util.utcnow().timestamp())
+            offset = sensor_clock - now
+            if abs(offset) <= _CLOCK_TOLERANCE_SECS:
+                return {"clock_offset": offset}
+            await asyncio.wait_for(
+                client.write_gatt_char(
+                    CHAR_CLOCK, struct.pack("<I", now), response=True
+                ),
+                10.0,
+            )
+        except (asyncio.TimeoutError, BleakError) as err:
+            _LOGGER.debug("Clock check for %s failed: %s", name, err)
+            return {}
+        _LOGGER.warning(
+            "%s's clock was %s; set it to the current time. An HT1 sends no "
+            "readings while its clock is reset, usually after a battery swap "
+            "or a low-battery brownout",
+            name,
+            "reset (0)" if sensor_clock == 0 else f"off by {offset} s",
+        )
+        return {
+            "clock_offset": offset,
+            "clock_set_at": dt_util.utcnow().isoformat(),
         }
 
 
