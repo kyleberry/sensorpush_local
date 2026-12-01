@@ -28,8 +28,11 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 CHECK_INTERVAL = timedelta(minutes=5)
-# A working HT1 samples every 60 s; 30 minutes without a change is a freeze.
-STALE_AFTER = timedelta(minutes=30)
+# A working HT1 samples every 60 s, but in stable conditions its readings can
+# repeat for a while: over 2026-06 to 11, 11 healthy HT1s had 56 runs of
+# identical temperature and humidity longer than 30 min, and the longest was
+# 84 min (SENS-35). Two hours never fired on a healthy sensor.
+STALE_AFTER = timedelta(hours=2)
 # Each fix is a GATT connection, which costs a weak cell. Don't retry a sensor
 # whose clock check didn't help more often than this.
 FIX_COOLDOWN = timedelta(hours=6)
