@@ -466,6 +466,7 @@ async def test_ht1_fast_clock_is_set(mock_coordinator, caplog):
     )
 
     client.write_gatt_char.assert_awaited_once()
-    assert result["clock_offset"] >= 8886
-    assert "8886 s fast" in caplog.text or "8885 s fast" in caplog.text
+    # The read and the audit can straddle a second boundary
+    assert result["clock_offset"] in (8885, 8886)
+    assert f"{result['clock_offset']} s fast" in caplog.text
     assert not [r for r in caplog.records if r.levelname == "WARNING"]
