@@ -132,6 +132,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SensorPushConfigEntry) -
             )
 
     entry.async_on_unload(async_track_time_interval(hass, _check_stale, CHECK_INTERVAL))
+    # Check once now, so sensors already heard get available Readings stale
+    # entities without waiting for the first interval. A first look never
+    # finds a sensor stale, so there's nothing to fix yet.
+    coordinator.stale_watcher.async_check()
 
     # Reload the entry when options change so the new schedule/retry values take effect.
     entry.async_on_unload(entry.add_update_listener(_async_reload_entry))

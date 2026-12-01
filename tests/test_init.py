@@ -451,6 +451,9 @@ async def test_stale_check_starts_clock_fix(hass, mock_coordinator, audit_runnin
     ):
         await async_setup_entry(hass, mock_entry)
         await hass.async_block_till_done(wait_background_tasks=True)
+        # Checked once at setup; only the interval starts fixes
+        mock_coordinator.stale_watcher.async_check.assert_called_once()
+        mock_coordinator.async_fix_stale.assert_not_awaited()
         captured[0](None)
         await hass.async_block_till_done(wait_background_tasks=True)
 

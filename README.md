@@ -165,7 +165,7 @@ actions:
 
 ## 🔎 Readings stale (HT1 only)
 
-Each HT1 also gets a **Readings stale** problem entity (diagnostic). It's on while the sensor still advertises but its readings haven't changed for 2 hours, which is what a reset clock looks like. It appears once an audit has identified the sensor as an HT1, and it's unavailable until Bluetooth has heard the sensor since Home Assistant started. While it's on, its `last_reading_change` attribute says when the advertised readings last changed. Healthy HT1s in stable spots can repeat the same reading for over an hour (the longest seen in six months of 11 sensors was 84 minutes), which is why it waits 2 hours.
+Each HT1 also gets a **Readings stale** problem entity (diagnostic). It's on while the sensor still advertises but its readings haven't changed for 2 hours, which is what a reset clock looks like. It appears once an audit has identified the sensor as an HT1, and it's unavailable until Bluetooth has heard the sensor since Home Assistant started (like the core SensorPush entities). While it's on, its `last_reading_change` attribute says when the advertised readings last changed. Healthy HT1s in stable spots can repeat the same reading for over an hour (the longest seen in six months of 11 sensors was 84 minutes), which is why it waits 2 hours.
 
 ## 📊 Attributes
 

@@ -395,13 +395,13 @@ async def _audit_with_reads(coordinator, reads):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("clock", "message"),
+    ("clock", "message", "level"),
     [
-        (b"\x00\x00\x00\x00", "reset (0)"),
-        (_clock(-3600), "off by"),
+        (b"\x00\x00\x00\x00", "reset (0)", "WARNING"),
+        (_clock(-3600), "s slow", "INFO"),
     ],
 )
-async def test_ht1_clock_reset_is_set(mock_coordinator, caplog, clock, message):
+async def test_ht1_clock_reset_is_set(mock_coordinator, caplog, clock, message, level):
     """A reset or wrong HT1 clock is written with the current time (SENS-35)."""
     before = int(time.time())
     result, client = await _audit_with_reads(
@@ -416,7 +416,7 @@ async def test_ht1_clock_reset_is_set(mock_coordinator, caplog, clock, message):
     assert result["voltage"] == 3.0
     assert result["clock_offset"] < -300
     assert result["clock_set_at"]
-    assert message in caplog.text
+    assert [r.levelname for r in caplog.records if message in r.getMessage()] == [level]
 
 
 @pytest.mark.asyncio
@@ -456,3 +456,16 @@ async def test_htw_clock_not_read(mock_coordinator):
     assert client.read_gatt_char.await_count == 2
     client.write_gatt_char.assert_not_awaited()
     assert "clock_offset" not in result
+
+
+@pytest.mark.asyncio
+async def test_ht1_fast_clock_is_set(mock_coordinator, caplog):
+    """A clock that drifted ahead is corrected and logged at info (SENS-35)."""
+    result, client = await _audit_with_reads(
+        mock_coordinator, [MOCK_MODEL_HT1, MOCK_BATT_860MV, _clock(8886)]
+    )
+
+    client.write_gatt_char.assert_awaited_once()
+    assert result["clock_offset"] >= 8886
+    assert "8886 s fast" in caplog.text or "8885 s fast" in caplog.text
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]

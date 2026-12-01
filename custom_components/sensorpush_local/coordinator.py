@@ -357,13 +357,23 @@ class SensorPushCoordinator(DataUpdateCoordinator[CoordinatorData]):
         except (asyncio.TimeoutError, BleakError) as err:
             _LOGGER.debug("Clock check for %s failed: %s", name, err)
             return {}
-        _LOGGER.warning(
-            "%s's clock was %s; set it to the current time. An HT1 sends no "
-            "readings while its clock is reset, usually after a battery swap "
-            "or a low-battery brownout",
-            name,
-            "reset (0)" if sensor_clock == 0 else f"off by {offset} s",
-        )
+        if sensor_clock == 0:
+            _LOGGER.warning(
+                "%s's clock was reset (0); set it to the current time. An HT1 "
+                "sends no readings while its clock is reset, usually after a "
+                "battery swap or a low-battery brownout",
+                name,
+            )
+        else:
+            # Drift, not a reset: the sensor kept sending readings. Without a
+            # gateway or the app, nothing else corrects it (HT1s drifted by
+            # 1-2.5 h between about 2026-04 and 2026-12).
+            _LOGGER.info(
+                "%s's clock was %d s %s; set it to the current time",
+                name,
+                abs(offset),
+                "fast" if offset > 0 else "slow",
+            )
         return {
             "clock_offset": offset,
             "clock_set_at": dt_util.utcnow().isoformat(),
