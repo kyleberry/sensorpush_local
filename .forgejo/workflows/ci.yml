@@ -26,15 +26,6 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Cache uv downloads
-        id: uv_cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/uv
-          key: uv-${{ hashFiles('uv.lock') }}
-          restore-keys: |
-            uv-
-
       # --locked fails the build if uv.lock is out of sync with pyproject.toml
       # instead of silently regenerating it.
       - name: Sync dependencies
