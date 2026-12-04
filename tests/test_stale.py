@@ -307,12 +307,20 @@ async def test_scanner_handoff_is_not_a_reading(mock_coordinator):
 
 
 @pytest.mark.usefixtures("devices")
-async def test_cleared_merge_history_is_not_a_reading(mock_coordinator):
-    """A proxy dropping entries from its merged data isn't a new reading."""
+async def test_cleared_merge_history(mock_coordinator):
+    """A proxy dropping its merged data isn't a reading; refilling it is.
+
+    A frozen HT1 sends no manufacturer data, so a cleared history stays empty.
+    A working one refills it, even with readings it sent before the clear.
+    """
     watcher = mock_coordinator.stale_watcher
     start = dt_util.utcnow()
     _check(mock_coordinator, _info({1: b"\x01", 2: b"\x02"}), start)
     _check(mock_coordinator, _info({}), start + STALE_AFTER / 2)
-    _check(mock_coordinator, _info({2: b"\x02"}), start + STALE_AFTER * 3 / 4)
     assert watcher.last_change(HT1) == start
     assert _check(mock_coordinator, _info({}), start + STALE_AFTER)
+
+    later = start + STALE_AFTER + timedelta(minutes=5)
+    _check(mock_coordinator, _info({2: b"\x02"}), later)
+    assert HT1 not in watcher.stale
+    assert watcher.last_change(HT1) == later

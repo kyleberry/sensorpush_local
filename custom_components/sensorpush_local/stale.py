@@ -49,7 +49,7 @@ FIX_COOLDOWN = timedelta(hours=6)
 class _Track:
     """What the watcher last saw from one sensor."""
 
-    # Every manufacturer data entry seen, per scanner source
+    # Merged manufacturer data last seen, per scanner source
     by_source: dict[str, dict[int, bytes]]
     changed_at: datetime
 
@@ -62,8 +62,9 @@ def _has_new_reading(
     A source not seen before has nothing to compare with, so it doesn't count:
     if the sensor is working, the next check sees that source add an entry.
     Entries going missing don't count either: a scanner can drop its merge
-    history. previous holds everything the source has sent, so entries it
-    sends again after that don't count.
+    history (a proxy restart, or Bluetooth clearing the device's history).
+    A frozen HT1 sends no manufacturer data, so that history stays empty; a
+    working one refills it, even with readings it sent before, and that counts.
     """
     if previous is None:
         return False
@@ -133,7 +134,7 @@ class StaleWatcher:
                 changed = True
                 continue
             previous = track.by_source.get(service_info.source)
-            track.by_source[service_info.source] = {**(previous or {}), **current}
+            track.by_source[service_info.source] = current
             if _has_new_reading(previous, current):
                 track.changed_at = now
                 if mac in self.stale:
