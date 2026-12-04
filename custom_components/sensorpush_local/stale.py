@@ -7,6 +7,13 @@ with the previous one, and skips callbacks for unchanged advertisements. What
 it can see is that the merged manufacturer data stops changing. An HT1 puts
 its readings in the manufacturer ID itself, so a working one adds a new entry
 every sample (every 60 s), while the device stays in Bluetooth's history.
+
+That merged data is per scanner: each Bluetooth proxy merges what it heard
+itself, and Home Assistant reports the scanner that currently owns the device.
+When ownership moves to another proxy, the data changes without a new reading
+(SENS-39: an hour into a freeze, a weaker proxy took over and the watcher
+started its clock again). So the watcher compares each proxy only with what it
+saw from that same proxy, and counts a change only when an entry is new.
 """
 
 from __future__ import annotations
@@ -42,8 +49,25 @@ FIX_COOLDOWN = timedelta(hours=6)
 class _Track:
     """What the watcher last saw from one sensor."""
 
-    manufacturer_data: dict[int, bytes]
+    # Every manufacturer data entry seen, per scanner source
+    by_source: dict[str, dict[int, bytes]]
     changed_at: datetime
+
+
+def _has_new_reading(
+    previous: dict[int, bytes] | None, current: dict[int, bytes]
+) -> bool:
+    """Return True if current holds an entry previous doesn't.
+
+    A source not seen before has nothing to compare with, so it doesn't count:
+    if the sensor is working, the next check sees that source add an entry.
+    Entries going missing don't count either: a scanner can drop its merge
+    history. previous holds everything the source has sent, so entries it
+    sends again after that don't count.
+    """
+    if previous is None:
+        return False
+    return any(previous.get(key) != value for key, value in current.items())
 
 
 class StaleWatcher:
@@ -103,12 +127,15 @@ class StaleWatcher:
                 continue
 
             track = self._tracks.get(mac)
-            if track is None or service_info.manufacturer_data != (
-                track.manufacturer_data
-            ):
-                self._tracks[mac] = _Track(dict(service_info.manufacturer_data), now)
-                if track is None:
-                    changed = True
+            current = dict(service_info.manufacturer_data)
+            if track is None:
+                self._tracks[mac] = _Track({service_info.source: current}, now)
+                changed = True
+                continue
+            previous = track.by_source.get(service_info.source)
+            track.by_source[service_info.source] = {**(previous or {}), **current}
+            if _has_new_reading(previous, current):
+                track.changed_at = now
                 if mac in self.stale:
                     self.stale.discard(mac)
                     changed = True

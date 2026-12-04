@@ -27,9 +27,10 @@ LAST_INFO = "custom_components.sensorpush_local.stale.bluetooth.async_last_servi
 UTCNOW = "custom_components.sensorpush_local.stale.dt_util.utcnow"
 
 
-def _info(manufacturer_data):
+def _info(manufacturer_data, source="proxy-a"):
     info = MagicMock()
     info.manufacturer_data = manufacturer_data
+    info.source = source
     return info
 
 
@@ -273,3 +274,45 @@ async def test_listeners_follow_tracking(mock_coordinator):
     assert listener.call_count == 2  # out of range: entity unavailable
     _check(mock_coordinator, None, start)
     assert listener.call_count == 2
+
+
+@pytest.mark.usefixtures("devices")
+async def test_scanner_handoff_is_not_a_reading(mock_coordinator):
+    """Another proxy taking over a frozen sensor doesn't restart the clock (SENS-39).
+
+    Each proxy merges its own manufacturer data, so the dict changes on a
+    handoff even though the sensor sent nothing new.
+    """
+    watcher = mock_coordinator.stale_watcher
+    start = dt_util.utcnow()
+    near = _info({1: b"\x01", 2: b"\x02", 3: b"\x03"}, "proxy-a")
+    far = _info({1: b"\x01", 2: b"\x02"}, "proxy-b")
+
+    _check(mock_coordinator, near, start)
+    _check(mock_coordinator, far, start + STALE_AFTER / 2)
+    assert watcher.last_change(HT1) == start
+    # ...and back again, each proxy's data unchanged since it was last seen
+    _check(mock_coordinator, near, start + STALE_AFTER * 3 / 4)
+    _check(mock_coordinator, far, start + STALE_AFTER * 7 / 8)
+    assert _check(mock_coordinator, far, start + STALE_AFTER) == [(HT1, "Nursery")]
+    assert watcher.last_change(HT1) == start
+
+    # A new entry from the proxy that owns the sensor now is a reading
+    later = start + STALE_AFTER + timedelta(minutes=5)
+    _check(
+        mock_coordinator, _info({**far.manufacturer_data, 4: b"\x04"}, "proxy-b"), later
+    )
+    assert HT1 not in watcher.stale
+    assert watcher.last_change(HT1) == later
+
+
+@pytest.mark.usefixtures("devices")
+async def test_cleared_merge_history_is_not_a_reading(mock_coordinator):
+    """A proxy dropping entries from its merged data isn't a new reading."""
+    watcher = mock_coordinator.stale_watcher
+    start = dt_util.utcnow()
+    _check(mock_coordinator, _info({1: b"\x01", 2: b"\x02"}), start)
+    _check(mock_coordinator, _info({}), start + STALE_AFTER / 2)
+    _check(mock_coordinator, _info({2: b"\x02"}), start + STALE_AFTER * 3 / 4)
+    assert watcher.last_change(HT1) == start
+    assert _check(mock_coordinator, _info({}), start + STALE_AFTER)
