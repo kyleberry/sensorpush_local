@@ -14,7 +14,7 @@
 #     digest bumps the "ci image" group (renovate.json).
 #   - Node.js and uv: copied from their official images, like homelab's
 #     act-runner image, so Renovate's dockerfile manager tracks them.
-FROM python:3.14.10-bookworm@sha256:3eab8610845dda8196e9bb57380082db04ff4086bafc7e4e75c80546fbc53bf4
+FROM python:3.14.10-bookworm@sha256:13a57226943464d23f343a209504f1c2771d497f23b3306c3eda85ec214ac9ca
 
 # Build tools and system dependencies for the integration's test suite, plus
 # what CI jobs need: gnupg to sign release commits and tags. libatomic1: the
