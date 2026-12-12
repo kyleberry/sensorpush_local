@@ -63,10 +63,10 @@ class _Track:
     changed_at: datetime
 
 
-def _has_new_reading(
+def _new_keys(
     previous: dict[int, bytes] | None, current: dict[int, bytes]
-) -> bool:
-    """Return True if current holds an entry previous doesn't.
+) -> list[int]:
+    """Return the keys of entries in current that previous doesn't hold.
 
     A source not seen before has nothing to compare with, so it doesn't count:
     if the sensor is working, the next check sees that source add an entry.
@@ -76,8 +76,16 @@ def _has_new_reading(
     working one refills it, even with readings it sent before, and that counts.
     """
     if previous is None:
-        return False
-    return any(previous.get(key) != value for key, value in current.items())
+        return []
+    return [key for key, value in current.items() if previous.get(key) != value]
+
+
+def _describe_sources(new_from: dict[str, list[int]]) -> str:
+    """Describe the new entries per source for a log line."""
+    return ", ".join(
+        f"{source} [{' '.join(f'{key:04x}' for key in keys)}]"
+        for source, keys in new_from.items()
+    )
 
 
 def _data_by_source(
@@ -160,24 +168,37 @@ class StaleWatcher:
             # Sources not heard this check are dropped: a scanner that expires
             # the device loses its merge history, so its next data starts fresh.
             previous, track.by_source = track.by_source, current
-            new_from = [
-                source
+            new_from = {
+                source: _new_keys(previous.get(source), data)
                 for source, data in current.items()
-                if _has_new_reading(previous.get(source), data)
-            ]
-            if new_from:
+            }
+            if new_from := {source: keys for source, keys in new_from.items() if keys}:
+                sources = _describe_sources(new_from)
                 _LOGGER.debug(
                     "%s (%s): new reading from %s (owner %s)",
                     name,
                     mac,
-                    ", ".join(new_from),
+                    sources,
                     service_info.source,
                 )
-                track.changed_at = now
                 if mac in self.stale:
                     self.stale.discard(mac)
                     changed = True
-                    _LOGGER.info("%s (%s) is sending readings again", name, mac)
+                    attempted = self._fix_attempts.get(mac)
+                    # The sources, the time since the clock check and the
+                    # entries tell a real recovery from a false one (SENS-41).
+                    _LOGGER.info(
+                        "%s (%s) is sending readings again: new entries from %s "
+                        "(owner %s), %s after the last change, last clock "
+                        "check %s",
+                        name,
+                        mac,
+                        sources,
+                        service_info.source,
+                        now - track.changed_at,
+                        f"{now - attempted} ago" if attempted else "never",
+                    )
+                track.changed_at = now
                 continue
 
             if now - track.changed_at < STALE_AFTER:

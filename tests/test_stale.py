@@ -376,6 +376,40 @@ async def test_returning_proxy_is_not_a_reading(mock_coordinator):
 
 
 @pytest.mark.usefixtures("devices")
+async def test_recovery_log_names_sources(mock_coordinator, caplog):
+    """The recovery line says where the new entries came from (SENS-41)."""
+    watcher = mock_coordinator.stale_watcher
+    start = dt_util.utcnow()
+    owner = _info({1: b"\x01"}, "proxy-a")
+    _check(mock_coordinator, owner, start)
+    stale_at = start + STALE_AFTER
+    _check(mock_coordinator, owner, stale_at)
+    with patch(UTCNOW, return_value=stale_at):
+        watcher.async_note_fix_attempt(HT1)
+
+    caplog.set_level("INFO", logger="custom_components.sensorpush_local.stale")
+    later = stale_at + timedelta(minutes=5)
+    _check(
+        mock_coordinator,
+        owner,
+        later,
+        [_heard_by({0x1234: b"\x02"}, "proxy-b")],
+    )
+    assert HT1 in watcher.stale  # proxy-b is new: nothing to compare with
+    _check(
+        mock_coordinator,
+        owner,
+        later + timedelta(minutes=5),
+        [_heard_by({0x1234: b"\x02", 0xBEEF: b"\x03"}, "proxy-b")],
+    )
+    assert HT1 not in watcher.stale
+    assert (
+        "is sending readings again: new entries from proxy-b [beef] (owner proxy-a),"
+        " 2:10:00 after the last change, last clock check 0:10:00 ago" in caplog.text
+    )
+
+
+@pytest.mark.usefixtures("devices")
 async def test_reading_heard_by_another_proxy_counts(mock_coordinator):
     """A new entry counts even when a proxy that doesn't own the sensor heard it."""
     watcher = mock_coordinator.stale_watcher
