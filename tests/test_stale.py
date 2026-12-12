@@ -24,6 +24,7 @@ from .const import DOMAIN, MANUFACTURER
 HT1 = "AA:BB:CC:DD:EE:FF"
 HTW = "11:22:33:44:55:66"
 LAST_INFO = "custom_components.sensorpush_local.stale.bluetooth.async_last_service_info"
+SCANNER_DEVICES = "custom_components.sensorpush_local.stale.bluetooth.async_scanner_devices_by_address"
 UTCNOW = "custom_components.sensorpush_local.stale.dt_util.utcnow"
 
 
@@ -51,8 +52,22 @@ def devices(hass, sp_entry, mock_coordinator):
     }
 
 
-def _check(coordinator, info, now):
-    with patch(LAST_INFO, return_value=info), patch(UTCNOW, return_value=now):
+def _heard_by(manufacturer_data, source):
+    """A BluetoothScannerDevice: what one scanner holds for the sensor."""
+    device = MagicMock()
+    device.scanner.source = source
+    device.advertisement.manufacturer_data = manufacturer_data
+    return device
+
+
+def _check(coordinator, info, now, others=()):
+    """Run a check; info is the owner's view, others are other scanners'."""
+    devices = [] if info is None else [*others]
+    with (
+        patch(LAST_INFO, return_value=info),
+        patch(SCANNER_DEVICES, return_value=devices),
+        patch(UTCNOW, return_value=now),
+    ):
         return coordinator.stale_watcher.async_check()
 
 
@@ -322,5 +337,65 @@ async def test_cleared_merge_history(mock_coordinator):
 
     later = start + STALE_AFTER + timedelta(minutes=5)
     _check(mock_coordinator, _info({2: b"\x02"}), later)
+    assert HT1 not in watcher.stale
+    assert watcher.last_change(HT1) == later
+
+
+@pytest.mark.usefixtures("devices")
+async def test_returning_proxy_is_not_a_reading(mock_coordinator):
+    """A proxy taking a frozen sensor back with older entries isn't a reading (SENS-41).
+
+    Proxy B kept hearing the sensor while A owned it, so when it takes over again
+    after the freeze, its data holds readings from before the freeze. Those were
+    already seen from B at the checks while A owned the sensor.
+    """
+    watcher = mock_coordinator.stale_watcher
+    start = dt_util.utcnow()
+    _check(mock_coordinator, _info({1: b"\x01"}, "proxy-b"), start)
+
+    # A takes over; both hear reading 2, then the sensor freezes
+    sent = start + timedelta(minutes=5)
+    _check(
+        mock_coordinator,
+        _info({1: b"\x01", 2: b"\x02"}, "proxy-a"),
+        sent,
+        [_heard_by({1: b"\x01", 2: b"\x02"}, "proxy-b")],
+    )
+    assert watcher.last_change(HT1) == sent
+
+    # B takes it back, holding nothing it didn't have at the last check
+    frozen_b = _info({1: b"\x01", 2: b"\x02"}, "proxy-b")
+    still_a = [_heard_by({1: b"\x01", 2: b"\x02"}, "proxy-a")]
+    _check(mock_coordinator, frozen_b, sent + STALE_AFTER / 2, still_a)
+    assert watcher.last_change(HT1) == sent
+    assert _check(mock_coordinator, frozen_b, sent + STALE_AFTER, still_a) == [
+        (HT1, "Nursery")
+    ]
+    _check(mock_coordinator, frozen_b, sent + STALE_AFTER + timedelta(minutes=5))
+    assert HT1 in watcher.stale
+
+
+@pytest.mark.usefixtures("devices")
+async def test_reading_heard_by_another_proxy_counts(mock_coordinator):
+    """A new entry counts even when a proxy that doesn't own the sensor heard it."""
+    watcher = mock_coordinator.stale_watcher
+    start = dt_util.utcnow()
+    owner = _info({1: b"\x01"}, "proxy-a")
+    _check(mock_coordinator, owner, start, [_heard_by({1: b"\x01"}, "proxy-b")])
+    _check(
+        mock_coordinator,
+        owner,
+        start + STALE_AFTER,
+        [_heard_by({1: b"\x01"}, "proxy-b")],
+    )
+    assert HT1 in watcher.stale
+
+    later = start + STALE_AFTER + timedelta(minutes=5)
+    _check(
+        mock_coordinator,
+        owner,
+        later,
+        [_heard_by({1: b"\x01", 2: b"\x02"}, "proxy-b")],
+    )
     assert HT1 not in watcher.stale
     assert watcher.last_change(HT1) == later

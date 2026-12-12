@@ -14,6 +14,12 @@ When ownership moves to another proxy, the data changes without a new reading
 (SENS-39: an hour into a freeze, a weaker proxy took over and the watcher
 started its clock again). So the watcher compares each proxy only with what it
 saw from that same proxy, and counts a change only when an entry is new.
+
+Every proxy that hears the sensor is compared on every check, not only the one
+that owns it. A proxy that isn't the owner still merges what it hears, so when
+it takes the sensor back after a freeze, its data can hold readings from before
+the freeze that the watcher never saw from it (SENS-41: five minutes after 8E93
+was flagged, a proxy took it back with such entries and cleared the flag).
 """
 
 from __future__ import annotations
@@ -30,6 +36,9 @@ from homeassistant.util import dt as dt_util
 from .devices import async_get_source_devices
 
 if TYPE_CHECKING:
+    from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
+    from homeassistant.core import HomeAssistant
+
     from .coordinator import SensorPushCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -49,7 +58,7 @@ FIX_COOLDOWN = timedelta(hours=6)
 class _Track:
     """What the watcher last saw from one sensor."""
 
-    # Merged manufacturer data last seen, per scanner source
+    # Merged manufacturer data seen at the last check, per scanner source
     by_source: dict[str, dict[int, bytes]]
     changed_at: datetime
 
@@ -69,6 +78,21 @@ def _has_new_reading(
     if previous is None:
         return False
     return any(previous.get(key) != value for key, value in current.items())
+
+
+def _data_by_source(
+    hass: HomeAssistant, mac: str, service_info: BluetoothServiceInfoBleak
+) -> dict[str, dict[int, bytes]]:
+    """Return the merged manufacturer data each scanner holds for the sensor."""
+    by_source = {
+        device.scanner.source: dict(device.advertisement.manufacturer_data)
+        for device in bluetooth.async_scanner_devices_by_address(
+            hass, mac, connectable=False
+        )
+    }
+    # The owner's view is what Home Assistant reports; prefer it if they differ
+    by_source[service_info.source] = dict(service_info.manufacturer_data)
+    return by_source
 
 
 class StaleWatcher:
@@ -128,14 +152,27 @@ class StaleWatcher:
                 continue
 
             track = self._tracks.get(mac)
-            current = dict(service_info.manufacturer_data)
+            current = _data_by_source(self._coordinator.hass, mac, service_info)
             if track is None:
-                self._tracks[mac] = _Track({service_info.source: current}, now)
+                self._tracks[mac] = _Track(current, now)
                 changed = True
                 continue
-            previous = track.by_source.get(service_info.source)
-            track.by_source[service_info.source] = current
-            if _has_new_reading(previous, current):
+            # Sources not heard this check are dropped: a scanner that expires
+            # the device loses its merge history, so its next data starts fresh.
+            previous, track.by_source = track.by_source, current
+            new_from = [
+                source
+                for source, data in current.items()
+                if _has_new_reading(previous.get(source), data)
+            ]
+            if new_from:
+                _LOGGER.debug(
+                    "%s (%s): new reading from %s (owner %s)",
+                    name,
+                    mac,
+                    ", ".join(new_from),
+                    service_info.source,
+                )
                 track.changed_at = now
                 if mac in self.stale:
                     self.stale.discard(mac)
