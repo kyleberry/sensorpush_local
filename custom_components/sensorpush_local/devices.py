@@ -122,8 +122,6 @@ def async_remove_duplicate_devices(hass: HomeAssistant, entry: ConfigEntry) -> N
     integration into one copy per config entry, so each sensor showed up twice.
     Earlier versions of this integration also created such copies directly via
     DeviceInfo. Relink our entities to the core device and delete the copies.
-    Other integrations' entities are left alone: HA detaches them from a
-    removed copy, and their own integration decides where they belong.
     """
     dev_reg = dr.async_get(hass)
 
