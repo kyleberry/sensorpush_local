@@ -70,7 +70,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Scan full history
-        uses: https://forge.berry.house/kyleberry/ci-tools/gitleaks@16da287ae0d1afae2d7e5ff09d30dbdf6a460035 # v1.10.4
+        uses: https://forge.berry.house/kyleberry/ci-tools/gitleaks@ca31451bab9cc3518203de573d73041699ea671b # v1.10.5
 
   workflow-lint:
     name: Workflow lint
@@ -79,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Lint workflows and shell scripts
-        uses: https://forge.berry.house/kyleberry/ci-tools/workflow-lint@16da287ae0d1afae2d7e5ff09d30dbdf6a460035 # v1.10.4
+        uses: https://forge.berry.house/kyleberry/ci-tools/workflow-lint@ca31451bab9cc3518203de573d73041699ea671b # v1.10.5
         with:
           shell-files: |
             .devcontainer/post-create.sh

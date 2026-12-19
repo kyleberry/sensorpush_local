@@ -28,7 +28,7 @@ jobs:
     runs-on: debian-trixie
     steps:
       - name: Run Renovate
-        uses: https://forge.berry.house/kyleberry/ci-tools/renovate-runner@16da287ae0d1afae2d7e5ff09d30dbdf6a460035 # v1.10.4
+        uses: https://forge.berry.house/kyleberry/ci-tools/renovate-runner@ca31451bab9cc3518203de573d73041699ea671b # v1.10.5
         env:
           RENOVATE_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
           # Signs Renovate's commits with the renovate-bot account's GPG key.

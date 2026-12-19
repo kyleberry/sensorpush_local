@@ -59,7 +59,7 @@ jobs:
           fetch-depth: 0
 
       - name: Summarize and comment
-        uses: https://forge.berry.house/kyleberry/ci-tools/renovate-major-summary@16da287ae0d1afae2d7e5ff09d30dbdf6a460035 # v1.10.4
+        uses: https://forge.berry.house/kyleberry/ci-tools/renovate-major-summary@ca31451bab9cc3518203de573d73041699ea671b # v1.10.5
         with:
           prompt: .forgejo/renovate-major-summary-prompt.md
           ecosystem-label: ha-ecosystem
