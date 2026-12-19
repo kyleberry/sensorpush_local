@@ -48,9 +48,6 @@ test = [
 # main checkout's .venv Python, so worktrees use these too.
 dev = [
     "pre-commit==4.7.0",
-    # Puts shellcheck on the venv's PATH for the actionlint hook. Keep it at the
-    # shellcheck-py rev in .pre-commit-config.yaml.
-    "shellcheck-py==0.11.0.1",
 ]
 
 [tool.uv]

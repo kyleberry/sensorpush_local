@@ -5,7 +5,7 @@ repos:
       - id: shellcheck
 
   # actionlint silently skips ShellCheck when it can't find it, so point it at
-  # the venv's copy through a wrapper that fails loudly instead (SENS-31). CI
+  # a wrapper that runs the rev above through uvx and fails loudly (SENS-42). CI
   # reads this rev through ci-tools/workflow-lint, which brings its own
   # ShellCheck.
   - repo: https://github.com/rhysd/actionlint
@@ -13,4 +13,4 @@ repos:
     hooks:
       - id: actionlint
         files: ^\.forgejo/workflows/.*\.ya?ml$
-        args: [-config-file, .forgejo/actionlint.yaml, -shellcheck, scripts/venv-shellcheck]
+        args: [-config-file, .forgejo/actionlint.yaml, -shellcheck, scripts/pinned-shellcheck]

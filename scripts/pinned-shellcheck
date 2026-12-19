@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# ShellCheck at the version this repo pins, for pre-commit hooks that run
+# ShellCheck by path, such as actionlint's -shellcheck flag (SENS-42).
+#
+# The pin is read the way ci-tools' workflow-lint reads it: shellcheck-py==X in
+# requirements-lint.txt, else the shellcheck-py hook's rev in
+# .pre-commit-config.yaml. uvx fetches that release once and caches it, so a
+# Renovate bump takes effect on the next commit with nothing to reinstall, and
+# a worktree on another branch runs that branch's pin.
+#
+# actionlint silently skips its ShellCheck pass when it can't find the
+# executable; this wrapper fails loudly instead.
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel)
+version=
+if [[ -f "$root/requirements-lint.txt" ]]; then
+  version=$(sed -nE 's/^shellcheck-py==([0-9][0-9.]*).*/\1/p' "$root/requirements-lint.txt")
+fi
+if [[ -z $version && -f "$root/.pre-commit-config.yaml" ]]; then
+  version=$(awk '/repo: .*shellcheck-py\/shellcheck-py/ { hook = 1; next }
+    hook && /rev:/ { sub(/.*rev:[[:space:]]*v?/, ""); print; exit }' "$root/.pre-commit-config.yaml")
+fi
+if [[ -z $version ]]; then
+  echo "pinned-shellcheck: no shellcheck-py pin in requirements-lint.txt or .pre-commit-config.yaml" >&2
+  exit 1
+fi
+if ! command -v uvx >/dev/null; then
+  echo "pinned-shellcheck: uvx not found; install uv (https://docs.astral.sh/uv/)" >&2
+  exit 1
+fi
+exec uvx -q --from "shellcheck-py==$version" shellcheck "$@"
