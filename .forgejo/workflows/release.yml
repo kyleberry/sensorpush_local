@@ -56,9 +56,11 @@ name: Release
 # Personal Access Token from the release-bot account (repository read and
 # write) — not something this workflow can generate itself.
 #
-# The release commit and the vX.Y.Z tag are GPG-signed as Release Bot
-# (the account behind RELEASE_BOT_FORGEJO_TOKEN), so they show as verified
-# and pass "Require signed commits". RELEASE_BOT_GPG_KEY is that key's
+# The release branch's commit and the vX.Y.Z tag are GPG-signed as Release
+# Bot (the account behind RELEASE_BOT_FORGEJO_TOKEN). The release PR is
+# squash-merged, so the commit on main is Forgejo's squash commit (signed
+# by the server key, authored by the PR poster, Release Bot), and the tag
+# is what carries Release Bot's signature. RELEASE_BOT_GPG_KEY is that key's
 # armored private key (no passphrase), the release-bot-private.key file on
 # the vault's "Release Bot GPG Key" item; the public half is verified on the release-bot account. Forgejo
 # verifies against the committer email, so the git identity below must
@@ -275,14 +277,16 @@ jobs:
         env:
           FORGEJO_API_URL: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
           PR_NUMBER: ${{ steps.create_pr.outputs.pr_number }}
-        # fast-forward-only lands Release Bot's signed commit on main as-is.
-        # This repo allows only squash and fast-forward merges, so the old
-        # "merge" style was accepted when scheduled but couldn't complete;
-        # v1.0.5 was squashed by hand, which replaced the bot's commit. If
-        # main moves during CI, "Update branch by rebase" makes it
-        # fast-forwardable again; Forgejo signs the rebased commit.
+        # squash, because main often moves while the release PR's CI runs
+        # (Renovate automerges), and a scheduled fast-forward-only merge then
+        # fails once and is never retried (SENS-44: v1.1.3 sat unmerged after
+        # a mypy bump landed first). The squash commit is signed by Forgejo's
+        # server key, which passes "Require signed commits". This repo allows
+        # only squash and fast-forward merges; "merge" is accepted when
+        # scheduled but can't complete. Don't "Update branch by rebase": it
+        # drops signatures, and main then refuses the commits.
         run: |
-          jq -n '{Do: "fast-forward-only", merge_when_checks_succeed: true, delete_branch_after_merge: true}' \
+          jq -n '{Do: "squash", merge_when_checks_succeed: true, delete_branch_after_merge: true}' \
             > /tmp/automerge_payload.json
 
           http_status=$(curl -s -o /tmp/automerge_response.json -w "%{http_code}" \
