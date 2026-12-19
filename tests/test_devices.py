@@ -101,13 +101,15 @@ async def test_setup_removes_duplicate_device_and_keeps_entity(
     assert entry.device_id == core_device.id
 
 
-async def test_setup_moves_other_integrations_entities_off_duplicate(
+async def test_setup_leaves_other_integrations_entities_alone(
     hass, our_entry, core_device
 ):
-    """Another integration's entity on our duplicate moves to the core device.
+    """Another integration's entity on our duplicate isn't moved by us.
 
     After the 2026.8 split, Battery Notes' entities landed on our copy next to
-    the voltage sensor. Deleting the copy must not leave them without a device.
+    the voltage sensor. Removing the copy detaches them (HA's behavior); this
+    integration must not rewrite registry entries it doesn't own (hacs/default
+    review).
     """
     dev_reg = dr.async_get(hass)
     ent_reg = er.async_get(hass)
@@ -129,7 +131,9 @@ async def test_setup_moves_other_integrations_entities_off_duplicate(
     await _setup(hass, our_entry)
 
     assert dev_reg.async_get(duplicate.id) is None
-    assert ent_reg.async_get(notes_entity.entity_id).device_id == core_device.id
+    notes_after = ent_reg.async_get(notes_entity.entity_id)
+    assert notes_after is not None
+    assert notes_after.device_id is None
 
 
 async def test_setup_removes_orphaned_device(hass, our_entry):
