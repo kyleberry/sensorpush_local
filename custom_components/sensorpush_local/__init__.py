@@ -92,9 +92,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SensorPushConfigEntry) -
     # Run the initial audit in the background so HA startup is not blocked.
     # GATT connections can take 10-45s per device; blocking setup causes the
     # stage 2 bootstrap timeout to fire on systems with multiple sensors.
+    # It first waits for the Bluetooth proxies to hear the sensors.
     entry.async_create_background_task(
         hass,
-        coordinator.async_refresh(),
+        coordinator.async_startup_audit(),
         "sensorpush_local_initial_audit",
     )
 

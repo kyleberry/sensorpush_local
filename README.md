@@ -11,7 +11,7 @@ Home Assistant's built-in [SensorPush](https://www.home-assistant.io/integration
 
 ## ✨ Features
 
-* **Daily battery audits:** Connects to each sensor once a day (3:00am local time by default, configurable) and reads its battery voltage. The first audit runs in the background at startup, so it never holds up Home Assistant.
+* **Daily battery audits:** Connects to each sensor once a day (3:00am local time by default, configurable) and reads its battery voltage. The first audit runs in the background after startup, once your Bluetooth proxies have heard every sensor (or after 5 minutes), so it never holds up Home Assistant.
 * **Knows your hardware:** Detects the sensor generation (HT1 or HT.w/HTP.xw) and applies the right voltage conversion for it.
 * **Gentle on your proxies:** Connects to one sensor at a time, so audits don't fight over a Bluetooth proxy. A failed connection (a timeout or BLE error) is retried after a 10-second pause, and the retry can go through a different proxy.
 * **Shows when a sensor can't be read:** If a sensor's audit fails (out of range, no free proxy, a bad reply), its Battery voltage entity becomes unavailable until the next successful audit, so a struggling sensor is easy to spot. The log gets one line when a sensor becomes unavailable and one when it's back; enable debug logging for `custom_components.sensorpush_local` to see each connection attempt. Readings are saved to storage, so they survive a restart.

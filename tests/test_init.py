@@ -217,6 +217,68 @@ async def test_initial_audit_scheduled_as_background_task(hass, mock_coordinator
         assert task_name == "sensorpush_local_initial_audit"
 
 
+def _add_source_devices(hass, sp_entry, *macs):
+    """Register core SensorPush devices with these MACs."""
+    for mac in macs:
+        dr.async_get(hass).async_get_or_create(
+            config_entry_id=sp_entry.entry_id,
+            identifiers={("bluetooth", mac)},
+            manufacturer=MANUFACTURER,
+            name=f"Sensor {mac}",
+        )
+
+
+async def test_startup_audit_waits_until_every_sensor_is_heard(
+    hass, mock_coordinator, sp_entry
+):
+    """The first audit starts only once a proxy has heard every sensor (SENS-46)."""
+    macs = ["AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"]
+    _add_source_devices(hass, sp_entry, *macs)
+    heard = set()
+
+    async def hear_next(_delay):
+        # Nothing was audited yet, so the saved readings are still available
+        mock_coordinator.async_refresh.assert_not_called()
+        assert not mock_coordinator.unavailable
+        heard.add(macs[len(heard)])
+
+    with (
+        patch(
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address",
+            side_effect=lambda _hass, mac, connectable: mac in heard,
+        ),
+        patch(
+            "custom_components.sensorpush_local.coordinator.asyncio.sleep",
+            side_effect=hear_next,
+        ) as sleep,
+    ):
+        await mock_coordinator.async_startup_audit()
+
+    assert sleep.await_count == 2
+    mock_coordinator.async_refresh.assert_awaited_once()
+
+
+async def test_startup_audit_stops_waiting_at_the_limit(
+    hass, mock_coordinator, sp_entry, caplog
+):
+    """A sensor that's never heard doesn't hold up the first audit for good."""
+    caplog.set_level("INFO")
+    _add_source_devices(hass, sp_entry, "AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02")
+
+    with (
+        patch(
+            "custom_components.sensorpush_local.coordinator.bluetooth.async_ble_device_from_address",
+            side_effect=lambda _hass, mac, connectable: mac.endswith("01"),
+        ),
+        patch("custom_components.sensorpush_local.coordinator.asyncio.sleep") as sleep,
+    ):
+        await mock_coordinator.async_startup_audit()
+
+    assert sum(call.args[0] for call in sleep.await_args_list) == 300
+    mock_coordinator.async_refresh.assert_awaited_once()
+    assert "without hearing from: AA:BB:CC:DD:EE:02" in caplog.text
+
+
 @pytest.mark.asyncio
 async def test_audit_device_not_found(hass, mock_coordinator, caplog):
     """Test that audit_device returns {} and logs when BLE device is not found."""

@@ -33,6 +33,11 @@ from .stale import StaleWatcher
 _LOGGER = logging.getLogger(__name__)
 
 _RETRY_DELAY_SECS = 10  # seconds between retry attempts
+# The startup audit waits this long for Bluetooth to hear every sensor. ESPHome
+# proxies connect after startup: after a restart on 2026-12-21 the last of 13
+# sensors was heard 166 s in, and an audit 43 s in found none (SENS-46).
+_STARTUP_WAIT_SECS = 300
+_STARTUP_POLL_SECS = 5
 _HT1_FLAG_BIT = 0x8000  # HT1 battery flag, not part of the reading
 # Set an HT1's clock when it's this far off. Healthy sensors read 16-36 s
 # behind, since the value tracks the latest sample (every 60 s).
@@ -90,6 +95,36 @@ class SensorPushCoordinator(DataUpdateCoordinator[CoordinatorData]):
         if stored:
             self.data = stored
             _LOGGER.debug("Loaded persisted data for %d device(s)", len(stored))
+
+    @callback
+    def _async_unheard_sensors(self) -> list[str]:
+        """Return the MACs no connectable scanner has heard, so can't be audited."""
+        return [
+            mac
+            for _, mac in async_get_source_devices(self.hass)
+            if not bluetooth.async_ble_device_from_address(
+                self.hass, mac, connectable=True
+            )
+        ]
+
+    async def async_startup_audit(self) -> None:
+        """Run the first audit once Bluetooth has heard every sensor.
+
+        Until then entities keep their saved readings. Auditing a sensor that
+        no proxy has heard yet fails at once and leaves its entity unavailable
+        until the daily audit (SENS-46). A sensor still unheard at the time
+        limit is out of range or dead, so the audit then counts it as failed.
+        """
+        for _ in range(_STARTUP_WAIT_SECS // _STARTUP_POLL_SECS):
+            if not (unheard := self._async_unheard_sensors()):
+                break
+            await asyncio.sleep(_STARTUP_POLL_SECS)
+        else:
+            _LOGGER.info(
+                "Starting the first audit without hearing from: %s",
+                ", ".join(unheard),
+            )
+        await self.async_refresh()
 
     async def _async_update_data(self) -> CoordinatorData:
         """Fetch data for all registered SensorPush devices in a serial loop."""
