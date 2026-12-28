@@ -1,7 +1,7 @@
 # SensorPush Local
 
 <!-- ha-marketplace:exclude-start -->
-[![Marketplace: custom repository](https://img.shields.io/badge/Marketplace-Custom-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
+[![Marketplace: in the catalog](https://img.shields.io/badge/Marketplace-Catalog-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
 ![Version](https://img.shields.io/badge/version-1.1.4-blue.svg)
 <!-- ha-marketplace:exclude-end -->
 
@@ -16,7 +16,7 @@ Home Assistant's built-in [SensorPush](https://www.home-assistant.io/integration
 * **Gentle on your proxies:** Connects to one sensor at a time, so audits don't fight over a Bluetooth proxy. A failed connection (a timeout or BLE error) is retried after a 10-second pause, and the retry can go through a different proxy.
 * **Shows when a sensor can't be read:** If a sensor's audit fails (out of range, no free proxy, a bad reply), its Battery voltage entity becomes unavailable until the next successful audit, so a struggling sensor is easy to spot. The log gets one line when a sensor becomes unavailable and one when it's back; enable debug logging for `custom_components.sensorpush_local` to see each connection attempt. Readings are saved to storage, so they survive a restart.
 * **Lives on your existing devices:** The Battery voltage entity attaches to the SensorPush device the core integration already created, rather than adding a second device, and is listed under the device's **Diagnostic** entities. Add or remove a sensor in the core integration and its Battery voltage entity follows, without a reload.
-* **Cleans up after Home Assistant 2026.8:** That release's device registry migration left a duplicate of every SensorPush device. On setup, this integration removes the duplicates and moves their entities back onto the core SensorPush device.
+* **Cleans up after Home Assistant 2026.8:** That release's device registry migration left a duplicate of every SensorPush device. On setup, this integration removes its duplicates and moves its own entities back onto the core SensorPush device.
 * **Troubleshooting built in:** Each reading records the signal strength, the proxy that took it and the raw value, and the integration supports Home Assistant's diagnostics download. If the core SensorPush integration isn't set up, a repair under **Settings > System > Repairs** says so.
 
 ## 📋 Requirements
@@ -30,11 +30,11 @@ Home Assistant's built-in [SensorPush](https://www.home-assistant.io/integration
 
 ### Option 1: Marketplace (Home Assistant 2026.11 and newer, recommended)
 
-Since Home Assistant 2026.11, HACS is built into Home Assistant as the **Marketplace**, under **Settings > Marketplace**. SensorPush Local isn't in the Marketplace's catalog, so you add it as a custom repository. That needs a GitHub account connected to the Marketplace; the Marketplace asks you to connect one the first time.
+Since Home Assistant 2026.11, HACS is built into Home Assistant as the **Marketplace**, under **Settings > Marketplace**. SensorPush Local is in its catalog, so there's no repository to add and no GitHub account to connect.
 
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=kyleberry&repository=sensorpush_local&category=integration)
 
-1. Click the button above. Or go to **Settings > Marketplace**, select **Add from link** in the upper-right corner, enter `kyleberry/sensorpush_local` and pick **Integration** if asked for a type.
+1. Go to **Settings > Marketplace** and search for **SensorPush Local**, or click the button above.
 2. Open **SensorPush Local** and click **Install**.
 3. Set it up as described under **Configuration** below. A first install loads without a restart. After an update, restart Home Assistant; a repair reminds you.
 
@@ -44,8 +44,8 @@ Already installed it with HACS? The upgrade to 2026.11 moves it into the Marketp
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=kyleberry&repository=sensorpush_local&category=integration)
 
-1. Click the button above, or open **HACS** and add this repository as a custom repository under the **Integration** category.
-2. Click **Download**.
+1. Open **HACS** and search for **SensorPush Local**, or click the button above.
+2. Open it and click **Download**.
 3. Restart Home Assistant.
 
 ### Option 3: Manual
